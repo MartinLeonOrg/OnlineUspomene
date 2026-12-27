@@ -1,0 +1,37 @@
+<div class="modal-backdrop" (click)="onClose()">
+      <div class="qr-modal" (click)="$event.stopPropagation()">
+        <button class="modal-close" (click)="onClose()">
+          ×
+        </button>
+        <div class="modal-heading">
+          <span>NOVI DOGAĐAJ</span>
+          <h2>Dodaj događaj</h2>
+        </div>
+
+        <form (submit)="submit($event)" class="new-event-form">
+          <label>
+            Naziv
+            <input [value]="name" (input)="name = $any($event.target).value" required>
+          </label>
+          <label>
+            Datum
+            <input type="date" [value]="eventDate" (input)="eventDate = $any($event.target).value">
+          </label>
+          <label>Rok galerije
+            <select [value]="retentionDays" (change)="retentionDays = +$any($event.target).value">
+              <option value="30">30 dana</option>
+              <option value="90">90 dana</option>
+            </select>
+          </label>
+          <small>Rok se računa od datuma događaja (ili od kreiranja ako datum nije postavljen). Prostor: 5 GB.</small>
+          <small>
+            Sigurnosni link se generira automatski nakon spremanja — nije ga moguće ručno postaviti.
+          </small>
+          <div class="modal-actions">
+            <button class="primary" type="submit" [disabled]="saving || !name.trim()">
+              {{saving ? "Spremanje..." : "Spremi"}}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>

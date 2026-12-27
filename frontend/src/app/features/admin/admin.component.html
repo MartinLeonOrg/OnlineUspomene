@@ -1,0 +1,274 @@
+@if (!authenticated) {
+  <div class="admin-login">
+    <form class="login-card" (submit)="login($event)">
+      <div class="brand-icon">✦</div>
+      <h1>Online Uspomene</h1>
+      <p>Unesite postojeći administratorski API ključ za pristup admin panelu. Ključ se ne sprema u pregledniku.</p>
+      <label for="admin-key">Admin ključ</label>
+      <input id="admin-key" type="password" autocomplete="off" [value]="adminKey" (input)="adminKey = $any($event.target).value" required>
+      @if(authError) { <p role="alert" class="admin-error-banner">{{authError}}</p> }
+      <button type="submit" class="new-event-button" [disabled]="authenticating || !adminKey.trim()">{{authenticating ? 'Provjera...' : 'Prijava'}}</button>
+    </form>
+  </div>
+} @else {
+<div class="admin-layout">
+      <aside class="admin-sidebar">
+        <div class="brand">
+          <div class="brand-icon">✦</div>
+          <div>
+            <strong>Online Uspomene</strong>
+            <span>Admin</span>
+          </div>
+        </div>
+
+        <div class="sidebar-section">
+          <span class="sidebar-label">GLAVNO</span>
+
+          <button [class]="&quot;sidebar-item &quot; + (((activePage === &quot;dashboard&quot;) ? &quot;active&quot; : &quot;&quot;))" (click)="setActivePage(&quot;dashboard&quot;)">
+            <span>⌂</span>
+            Dashboard
+          </button>
+
+          <button [class]="&quot;sidebar-item &quot; + (((activePage === &quot;events&quot;) ? &quot;active&quot; : &quot;&quot;))" (click)="setActivePage(&quot;events&quot;)">
+            <span>◫</span>
+            Događaji
+          </button>
+
+          <button [class]="&quot;sidebar-item &quot; + (((activePage === &quot;photos&quot;) ? &quot;active&quot; : &quot;&quot;))" (click)="setActivePage(&quot;photos&quot;)">
+            <span>▧</span>
+            Fotografije
+          </button>
+
+          <button [class]="&quot;sidebar-item &quot; + (((activePage === &quot;guests&quot;) ? &quot;active&quot; : &quot;&quot;))" (click)="setActivePage(&quot;guests&quot;)">
+            <span>♙</span>
+            Gosti
+          </button>
+
+          <button [class]="&quot;sidebar-item &quot; + (((activePage === &quot;qr&quot;) ? &quot;active&quot; : &quot;&quot;))" (click)="setActivePage(&quot;qr&quot;)">
+            <span>⌗</span>
+            QR kodovi
+          </button>
+        </div>
+
+        <div class="sidebar-bottom">
+          <div class="storage-box">
+            <div class="storage-header">
+              <span>R2 Storage</span>
+              <strong>
+                {{ stats.storage.usedGB.toFixed(1) }} GB / {{ stats.storage.totalGB }} GB
+              </strong>
+            </div>
+
+            <div class="storage-progress">
+              <div [ngStyle]="{'width': (Math.min(100, ((stats.storage.usedGB / stats.storage.totalGB) * 100))) + &quot;%&quot;}"></div>
+            </div>
+
+            <small>
+              {{ ((stats.storage.usedGB / stats.storage.totalGB) * 100).toFixed(1) }}% iskorišteno
+            </small>
+          </div>
+
+          <div class="admin-user">
+            <div class="avatar">A</div>
+            <div>
+              <strong>Admin</strong>
+              <span>Administrator</span>
+            </div>
+            <button class="dots" (click)="logout()" [disabled]="busy">Odjava</button>
+          </div>
+        </div>
+      </aside>
+
+      <main class="admin-main">
+        <header class="topbar">
+          <div>
+            <span class="breadcrumb">Admin /</span>
+            <h1>
+              {{pageTitle}}
+            </h1>
+          </div>
+
+          <div class="topbar-actions">
+            <button class="new-event-button" (click)="setShowNewEvent(true)">
+              <span>+</span>
+              Novi događaj
+            </button>
+          </div>
+        </header>
+
+        @if (error) {
+<div class="admin-error-banner">Greška: {{ error }}</div>
+}
+
+        @if (loading) {
+<div class="admin-loading">Učitavanje...</div>
+} @else {
+
+            @if ((activePage === "dashboard")) {
+
+                <section class="stats-grid">
+                  <app-stat-card title="Ukupno događaja" [value]="stats.totalEvents" [description]="(stats.activeEvents) + &quot; aktivnih&quot;" icon="◫"></app-stat-card>
+                  <app-stat-card title="Fotografije" [value]="stats.totalPhotos" description="vidljivo gostima odmah nakon uploada" icon="▧"></app-stat-card>
+                  <app-stat-card title="Gosti" [value]="totalGuests" description="na listama svih događaja" icon="♙"></app-stat-card>
+                  <app-stat-card title="R2 prostor" [value]="(stats.storage.usedGB.toFixed(1)) + &quot; GB&quot;" [description]="&quot;od ukupno &quot; + (stats.storage.totalGB) + &quot; GB&quot;" icon="☁"></app-stat-card>
+                </section>
+
+                <section class="panel events-panel">
+                  <div class="panel-header">
+                    <div>
+                      <h2>Zadnje fotografije</h2>
+                      <p>Najnoviji uploadi (svi statusi)</p>
+                    </div>
+                    <button class="text-button" (click)="setActivePage(&quot;photos&quot;)">
+                      Sve fotografije →
+                    </button>
+                  </div>
+
+                  <div class="photo-grid">
+                    @if ((recentPhotos.length === 0)) {
+<p class="empty-state">Još nema uploadanih fotografija.</p>
+} @else {
+@for (photo of recentPhotos; track photo.id) {
+<div class="photo-card">
+                          <img [src]="photo.url" alt="">
+                          <div class="photo-overlay">
+                            <strong>{{ photo.guest }}</strong>
+                            <span>
+                              {{ photo.event }} ·{{ " " }}
+                              <span [class]="&quot;status-tag &quot; + (photo.status)">{{ photo.status }}</span>
+                            </span>
+                          </div>
+                        </div>
+}
+}
+                  </div>
+                </section>
+
+                <section class="panel events-panel">
+                  <div class="panel-header">
+                    <div>
+                      <h2>Događaji</h2>
+                      <p>Pregled svih događaja</p>
+                    </div>
+                    <button class="text-button" (click)="setActivePage(&quot;events&quot;)">
+                      Svi događaji →
+                    </button>
+                  </div>
+
+                  <app-events-table [events]="events.slice(0, 5)" (qr)="selectedEvent = $event; setShowQR(true)" (toggleActive)="handleToggleActive($event)" (edit)="setEditingEvent($event)" (delete)="handleDeleteEvent($event)"></app-events-table>
+                </section>
+              
+}
+
+            @if ((activePage === "events")) {
+<section class="page-section">
+                <div class="page-actions">
+                  <div>
+                    <h2>Svi događaji</h2>
+                    <p>Upravljajte događajima i QR kodovima.</p>
+                  </div>
+                  <button class="new-event-button" (click)="setShowNewEvent(true)">
+                    + Novi događaj
+                  </button>
+                </div>
+
+                <div class="search-row">
+                  <div class="search-box">
+                    <span>⌕</span>
+                    <input placeholder="Pretraži po nazivu ili slugu..." [value]="search" (input)="search = $any($event.target).value">
+                  </div>
+
+                  <select [value]="statusFilter" (change)="statusFilter = $any($event.target).value">
+                    <option value="all">Svi statusi</option>
+                    <option value="active">Aktivni</option>
+                    <option value="inactive">Neaktivni</option>
+                  </select>
+                </div>
+
+                <section class="panel">
+                  <app-events-table [events]="filteredEvents" (qr)="selectedEvent = $event; setShowQR(true)" (toggleActive)="handleToggleActive($event)" (edit)="setEditingEvent($event)" (delete)="handleDeleteEvent($event)"></app-events-table>
+                </section>
+              </section>
+}
+
+            @if ((activePage === "photos")) {
+<section class="page-section">
+                <div class="page-actions">
+                  <div>
+                    <h2>Sve fotografije</h2>
+                    <p>
+                      Fotke su gostima vidljive odmah nakon uploada. Grupirano po događajima —
+                      otvori folder za pregled.
+                    </p>
+                  </div>
+                </div>
+
+                @if ((allPhotos.length === 0)) {
+<p class="empty-state">Još nema uploadanih fotografija.</p>
+} @else {
+<app-photo-folders [photos]="allPhotos" (delete)="handleDeletePhoto($event)"></app-photo-folders>
+}
+              </section>
+}
+
+            @if ((activePage === "guests")) {
+<section class="page-section">
+                <div class="page-actions">
+                  <div>
+                    <h2>Gosti</h2>
+                    <p>Popis pozvanih gostiju po događaju.</p>
+                  </div>
+                </div>
+
+                <div class="search-row">
+                  <select [value]="guestEventId" (change)="setGuestEventId($any($event.target).value)">
+                    <option value="">Odaberi događaj...</option>
+                    @for (event of events; track event.id) {
+<option [value]="event.id">
+                        {{ event.name }}
+                      </option>
+}
+                  </select>
+                </div>
+
+                @if (guestEventId) {
+<app-guests-panel [guests]="guests" [busy]="busy" (add)="handleAddGuest($event)" (delete)="handleDeleteGuest($event)"></app-guests-panel>
+} @else {
+<p class="empty-state">Odaberi događaj da vidiš gostiju listu.</p>
+}
+              </section>
+}
+
+            @if ((activePage === "qr")) {
+<section class="page-section">
+                <div class="page-actions">
+                  <div>
+                    <h2>QR kodovi</h2>
+                    <p>Upravljanje QR pristupom za događaje.</p>
+                  </div>
+                </div>
+
+                <div class="qr-grid">
+                  @for (event of events; track event.id) {
+<app-qr-card [event]="event" (open)="selectedEvent = event; setShowQR(true)"></app-qr-card>
+}
+                </div>
+              </section>
+}
+          
+}
+      </main>
+
+      @if ((showQR && selectedEvent)) {
+<app-qr-modal [busy]="busy" [event]="selectedEvent" [link]="guestLink" (close)="setShowQR(false)" (regenerate)="handleRegenerateSlug(selectedEvent)" (toggleActive)="handleToggleActive(selectedEvent)"></app-qr-modal>
+}
+
+      @if (showNewEvent) {
+<app-new-event-modal [saving]="busy" (close)="setShowNewEvent(false)" (create)="handleCreateEvent($event)"></app-new-event-modal>
+}
+
+      @if (editingEvent) {
+<app-edit-event-modal [saving]="busy" [event]="editingEvent" (close)="setEditingEvent(null)" (save)="handleUpdateEvent($event)"></app-edit-event-modal>
+}
+    </div>
+}

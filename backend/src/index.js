@@ -1,6 +1,4 @@
-import { AwsClient } from "aws4fetch";
-
-const BUCKET_NAME = "wedding-photos";
+import { uploadPhoto, AVAILABLE, isAvailable } from "./upload.js";
 
 const ALLOWED_ORIGINS = [
   "http://localhost:5173",
@@ -160,43 +158,22 @@ export default {
       // -----------------------------------------------------------------
       const eventMatch = url.pathname.match(/^\/events\/([^/]+)$/);
 
-      const presignMatch = url.pathname.match(/^\/events\/([^/]+)\/presign$/);
-
+      const uploadMatch = url.pathname.match(/^\/events\/([^/]+)\/upload$/);
       const photosMatch = url.pathname.match(/^\/events\/([^/]+)\/photos$/);
 
-      // GET /events/:slug
       if (request.method === "GET" && eventMatch) {
-        const slug = decodeURIComponent(eventMatch[1]);
-
-        return await getEvent(request, env, slug);
+        return await getEvent(request, env, decodeURIComponent(eventMatch[1]));
       }
-
-      // POST /events/:slug/presign
-      if (request.method === "POST" && presignMatch) {
-        const slug = decodeURIComponent(presignMatch[1]);
-
-        return await presignEventUpload(request, env, slug);
+      if (request.method === "POST" && uploadMatch) {
+        return await uploadPhoto(request, env, decodeURIComponent(uploadMatch[1]), jsonResponse);
       }
-
       if (request.method === "GET" && photosMatch) {
-        const slug = decodeURIComponent(photosMatch[1]);
-
-        return await getEventPhotos(request, env, slug);
+        return await getEventPhotos(request, env, decodeURIComponent(photosMatch[1]));
       }
-
-      if (request.method === "POST" && photosMatch) {
-        const slug = decodeURIComponent(photosMatch[1]);
-
-        return await createPhoto(request, env, slug);
-      }
-
-      // STARI API - privremeno ostavljamo zbog postojećeg frontenda
-      if (request.method === "POST" && url.pathname === "/presign") {
-        return await presignUpload(request, env);
-      }
-
-      if (request.method === "GET" && url.pathname === "/photos") {
-        return await getPhotos(request, env);
+      // Old presigned upload APIs deliberately cannot bypass the new limits.
+      if ((request.method === "POST" && (url.pathname === "/presign" ||
+          /^\/events\/[^/]+\/(presign|photos)$/.test(url.pathname))) || url.pathname === "/photos") {
+        return jsonResponse(request, {error:"Stari API nije dostupan. Osvježite aplikaciju za novi upload."}, 410);
       }
 
       return jsonResponse(
@@ -224,81 +201,11 @@ export default {
 // GUEST-FACING HANDLERS (unchanged except getEventPhotos, noted below)
 // =============================================================================
 
-async function presignEventUpload(request, env, slug) {
-  const event = await env.online_uspomene_db
-    .prepare(
-      `
-      SELECT id, slug, is_active
-      FROM events
-      WHERE slug = ?
-      LIMIT 1
-    `,
-    )
-    .bind(slug)
-    .first();
-
-  if (!event) {
-    return jsonResponse(request, { error: "Događaj nije pronađen." }, 404);
-  }
-
-  if (event.is_active !== 1) {
-    return jsonResponse(
-      request,
-      { error: "Događaj trenutno nije aktivan." },
-      403,
-    );
-  }
-
-  const body = await request.json();
-
-  const filename = body.filename;
-  const contentType = body.contentType;
-
-  if (!filename || !contentType) {
-    return jsonResponse(
-      request,
-      {
-        error: "Nedostaje naziv datoteke ili tip sadržaja.",
-      },
-      400,
-    );
-  }
-
-  if (!contentType.startsWith("image/")) {
-    return jsonResponse(request, { error: "Dozvoljene su samo slike." }, 400);
-  }
-
-  const extension = getExtension(filename);
-
-  const key = `events/${event.id}/photos/${crypto.randomUUID()}${extension}`;
-
-  const endpoint = `https://${env.ACCOUNT_ID}.r2.cloudflarestorage.com`;
-
-  const client = getR2Client(env);
-
-  const objectUrl = `${endpoint}/${BUCKET_NAME}/${key}`;
-
-  const signedRequest = await client.sign(objectUrl, {
-    method: "PUT",
-    headers: {
-      "Content-Type": contentType,
-    },
-    aws: {
-      signQuery: true,
-    },
-  });
-
-  return jsonResponse(request, {
-    uploadUrl: signedRequest.url,
-    key,
-  });
-}
-
 async function getEventPhotos(request, env, slug) {
   const event = await env.online_uspomene_db
     .prepare(
       `
-      SELECT id, is_active
+      SELECT id, is_active, (${AVAILABLE}) AS available
       FROM events
       WHERE slug = ?
       LIMIT 1
@@ -309,6 +216,10 @@ async function getEventPhotos(request, env, slug) {
 
   if (!event) {
     return jsonResponse(request, { error: "Događaj nije pronađen." }, 404);
+  }
+
+  if (!isAvailable(event)) {
+    return jsonResponse(request, {error:"Događaj nije aktivan ili je galerija istekla."}, 403);
   }
 
   // Photos are visible to guests immediately after upload — no admin
@@ -329,7 +240,7 @@ async function getEventPhotos(request, env, slug) {
         status,
         created_at
       FROM photos
-      WHERE event_id = ?
+      WHERE event_id = ? AND upload_state = 'ready' AND status != 'rejected'
       ORDER BY created_at DESC
     `,
     )
@@ -352,90 +263,6 @@ async function getEventPhotos(request, env, slug) {
   return jsonResponse(request, photos);
 }
 
-async function createPhoto(request, env, slug) {
-  const event = await env.online_uspomene_db
-    .prepare(
-      `
-      SELECT id, is_active
-      FROM events
-      WHERE slug = ?
-      LIMIT 1
-    `,
-    )
-    .bind(slug)
-    .first();
-
-  if (!event) {
-    return jsonResponse(request, { error: "Događaj nije pronađen." }, 404);
-  }
-
-  if (event.is_active !== 1) {
-    return jsonResponse(
-      request,
-      { error: "Događaj trenutno nije aktivan." },
-      403,
-    );
-  }
-
-  const body = await request.json();
-
-  const { key, originalName, contentType, fileSize, guestName, message } = body;
-
-  if (!key || !contentType) {
-    return jsonResponse(
-      request,
-      { error: "Nedostaju podaci o fotografiji." },
-      400,
-    );
-  }
-
-  const expectedPrefix = `events/${event.id}/photos/`;
-
-  if (!key.startsWith(expectedPrefix)) {
-    return jsonResponse(
-      request,
-      { error: "Neispravna putanja fotografije." },
-      400,
-    );
-  }
-
-  const result = await env.online_uspomene_db
-    .prepare(
-      `
-      INSERT INTO photos (
-        event_id,
-        r2_key,
-        original_name,
-        content_type,
-        file_size,
-        guest_name,
-        message
-      )
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `,
-    )
-    .bind(
-      event.id,
-      key,
-      originalName ?? null,
-      contentType,
-      fileSize ?? null,
-      guestName ?? null,
-      message ?? null,
-    )
-    .run();
-
-  return jsonResponse(
-    request,
-    {
-      id: result.meta.last_row_id,
-      key,
-      status: "pending",
-    },
-    201,
-  );
-}
-
 async function getEvent(request, env, slug) {
   if (!slug) {
     return jsonResponse(request, { error: "Nedostaje oznaka događaja." }, 400);
@@ -449,7 +276,7 @@ async function getEvent(request, env, slug) {
         slug,
         name,
         event_date,
-        is_active
+        is_active, retention_days, storage_limit_bytes, (${AVAILABLE}) AS available
       FROM events
       WHERE slug = ?
       LIMIT 1
@@ -467,88 +294,10 @@ async function getEvent(request, env, slug) {
     slug: event.slug,
     name: event.name,
     eventDate: event.event_date,
-    active: event.is_active === 1,
+    active: isAvailable(event),
+    retentionDays: event.retention_days,
+    storageLimitBytes: event.storage_limit_bytes,
   });
-}
-
-async function presignUpload(request, env) {
-  const body = await request.json();
-
-  const filename = body.filename;
-  const contentType = body.contentType;
-
-  if (!filename || !contentType) {
-    return jsonResponse(
-      request,
-      {
-        error: "Nedostaje naziv datoteke ili tip sadržaja.",
-      },
-      400,
-    );
-  }
-
-  if (!contentType.startsWith("image/")) {
-    return jsonResponse(
-      request,
-      {
-        error: "Dozvoljene su samo slike.",
-      },
-      400,
-    );
-  }
-
-  const extension = getExtension(filename);
-
-  const key = `photos/${crypto.randomUUID()}${extension}`;
-
-  const endpoint = `https://${env.ACCOUNT_ID}.r2.cloudflarestorage.com`;
-
-  const client = getR2Client(env);
-
-  const objectUrl = `${endpoint}/${BUCKET_NAME}/${key}`;
-
-  const signedRequest = await client.sign(objectUrl, {
-    method: "PUT",
-    headers: {
-      "Content-Type": contentType,
-    },
-    aws: {
-      signQuery: true,
-    },
-  });
-
-  return jsonResponse(request, {
-    uploadUrl: signedRequest.url,
-    key,
-  });
-}
-
-async function getPhotos(request, env) {
-  const endpoint = `https://${env.ACCOUNT_ID}.r2.cloudflarestorage.com`;
-
-  const client = getR2Client(env);
-
-  const listUrl = `${endpoint}/${BUCKET_NAME}?list-type=2&prefix=photos/`;
-
-  const response = await client.fetch(listUrl);
-
-  if (!response.ok) {
-    throw new Error(`R2 list error: ${response.status}`);
-  }
-
-  const xml = await response.text();
-
-  const objects = parseObjects(xml);
-
-  const photos = objects.map((object) => ({
-    key: object.key,
-    url: `${env.BUCKET_PUBLIC_URL}/${object.key}`,
-    uploaded: object.uploaded,
-  }));
-
-  photos.sort((a, b) => new Date(b.uploaded) - new Date(a.uploaded));
-
-  return jsonResponse(request, photos);
 }
 
 // =============================================================================
@@ -559,7 +308,7 @@ async function adminGetDashboard(request, env) {
   const [totalEventsRow, activeEventsRow, photoCounts] = await Promise.all([
     env.online_uspomene_db.prepare(`SELECT COUNT(*) AS n FROM events`).first(),
     env.online_uspomene_db
-      .prepare(`SELECT COUNT(*) AS n FROM events WHERE is_active = 1`)
+      .prepare(`SELECT COUNT(*) AS n FROM events WHERE (${AVAILABLE})`)
       .first(),
     env.online_uspomene_db
       .prepare(
@@ -569,7 +318,7 @@ async function adminGetDashboard(request, env) {
           SUM(CASE WHEN status = 'pending'  THEN 1 ELSE 0 END) AS pending,
           SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END) AS approved,
           SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END) AS rejected
-        FROM photos
+        FROM photos WHERE upload_state = 'ready'
       `,
       )
       .first(),
@@ -582,6 +331,7 @@ async function adminGetDashboard(request, env) {
              e.name AS event_name, e.slug AS event_slug
       FROM photos p
       JOIN events e ON e.id = p.event_id
+      WHERE p.upload_state = 'ready'
       ORDER BY p.created_at DESC
       LIMIT 8
     `,
@@ -632,8 +382,8 @@ async function adminListEvents(request, env) {
       `
       SELECT
         e.*,
-        (SELECT COUNT(*) FROM photos p WHERE p.event_id = e.id) AS total_photos,
-        (SELECT COUNT(*) FROM photos p WHERE p.event_id = e.id AND p.status = 'pending') AS pending_photos,
+        (SELECT COUNT(*) FROM photos p WHERE p.event_id = e.id AND p.upload_state = 'ready') AS total_photos,
+        (SELECT COUNT(*) FROM photos p WHERE p.event_id = e.id AND p.upload_state = 'ready' AND p.status = 'pending') AS pending_photos,
         (SELECT COUNT(*) FROM guests g WHERE g.event_id = e.id) AS guest_count
       FROM events e
       ORDER BY e.created_at DESC
@@ -647,11 +397,16 @@ async function adminListEvents(request, env) {
 async function adminCreateEvent(request, env) {
   const body = await request.json().catch(() => null);
 
-  if (!body || !body.name) {
+  if (!body || typeof body.name !== "string" || !body.name.trim() || body.name.length > 200) {
     return jsonResponse(request, { error: "Nedostaje naziv događaja." }, 400);
   }
 
+  const retention = body.retentionDays ?? 30;
+  if (![30,90].includes(retention) || !validDate(body.eventDate)) {
+    return jsonResponse(request, {error:"Odaberite 30 ili 90 dana te ispravan datum."}, 400);
+  }
   const slug = body.slug ? slugify(body.slug) : generateSlug();
+  if (!slug) return jsonResponse(request,{error:"Neispravan slug."},400);
 
   const existing = await env.online_uspomene_db
     .prepare(`SELECT id FROM events WHERE slug = ?`)
@@ -664,9 +419,9 @@ async function adminCreateEvent(request, env) {
 
   const result = await env.online_uspomene_db
     .prepare(
-      `INSERT INTO events (slug, name, event_date, is_active) VALUES (?, ?, ?, ?)`,
+      `INSERT INTO events (slug, name, event_date, is_active, retention_days) VALUES (?, ?, ?, ?, ?)`,
     )
-    .bind(slug, body.name, body.eventDate || null, body.isActive === false ? 0 : 1)
+    .bind(slug, body.name.trim(), body.eventDate || null, body.isActive === false ? 0 : 1, retention)
     .run();
 
   const row = await env.online_uspomene_db
@@ -687,12 +442,19 @@ async function adminUpdateEvent(request, env, id) {
   const values = [];
 
   if (body.name !== undefined) {
+    if (typeof body.name !== "string" || !body.name.trim() || body.name.length > 200) return jsonResponse(request,{error:"Neispravan naziv."},400);
     fields.push("name = ?");
-    values.push(body.name);
+    values.push(body.name.trim());
   }
   if (body.eventDate !== undefined) {
+    if (!validDate(body.eventDate)) return jsonResponse(request,{error:"Neispravan datum."},400);
     fields.push("event_date = ?");
-    values.push(body.eventDate);
+    values.push(body.eventDate || null);
+  }
+  if (body.retentionDays !== undefined) {
+    if (![0,30,90].includes(body.retentionDays)) return jsonResponse(request,{error:"Neispravan rok galerije."},400);
+    fields.push("retention_days = ?");
+    values.push(body.retentionDays);
   }
 
   if (fields.length === 0) {
@@ -715,8 +477,8 @@ async function adminUpdateEvent(request, env, id) {
     .prepare(
       `
       SELECT e.*,
-        (SELECT COUNT(*) FROM photos p WHERE p.event_id = e.id) AS total_photos,
-        (SELECT COUNT(*) FROM photos p WHERE p.event_id = e.id AND p.status = 'pending') AS pending_photos,
+        (SELECT COUNT(*) FROM photos p WHERE p.event_id = e.id AND p.upload_state = 'ready') AS total_photos,
+        (SELECT COUNT(*) FROM photos p WHERE p.event_id = e.id AND p.upload_state = 'ready' AND p.status = 'pending') AS pending_photos,
         (SELECT COUNT(*) FROM guests g WHERE g.event_id = e.id) AS guest_count
       FROM events e WHERE e.id = ?
     `,
@@ -782,15 +544,14 @@ async function adminGetQrHistory(request, env, id) {
 }
 
 async function adminDeleteEvent(request, env, id) {
+  await env.online_uspomene_db.prepare("UPDATE events SET is_active=0 WHERE id=?").bind(id).run();
   const photosResult = await env.online_uspomene_db
     .prepare(`SELECT r2_key FROM photos WHERE event_id = ?`)
     .bind(id)
     .all();
 
-  const client = getR2Client(env);
-
   for (const row of photosResult.results) {
-    await deleteR2Object(client, env, row.r2_key);
+    await env.PHOTOS.delete(row.r2_key);
   }
 
   const result = await env.online_uspomene_db
@@ -812,7 +573,7 @@ async function adminGetEventPhotos(request, env, id) {
     .prepare(
       `
       SELECT id, r2_key, original_name, content_type, file_size, guest_name, message, status, created_at
-      FROM photos WHERE event_id = ? ORDER BY created_at DESC
+      FROM photos WHERE event_id = ? AND upload_state = 'ready' ORDER BY created_at DESC
     `,
     )
     .bind(id)
@@ -844,11 +605,12 @@ async function adminListPhotos(request, env, url) {
            e.id AS event_id, e.name AS event_name, e.slug AS event_slug
     FROM photos p
     JOIN events e ON e.id = p.event_id
+    WHERE p.upload_state = 'ready'
   `;
 
   const bindings = [];
   if (status && validStatuses.includes(status)) {
-    query += ` WHERE p.status = ?`;
+    query += ` AND p.status = ?`;
     bindings.push(status);
   }
   query += ` ORDER BY p.created_at DESC`;
@@ -877,7 +639,7 @@ async function adminListPhotos(request, env, url) {
 
 async function adminSetPhotoStatus(request, env, id, status) {
   const result = await env.online_uspomene_db
-    .prepare(`UPDATE photos SET status = ? WHERE id = ?`)
+    .prepare(`UPDATE photos SET status = ? WHERE id = ? AND upload_state = 'ready'`)
     .bind(status, id)
     .run();
 
@@ -890,7 +652,7 @@ async function adminSetPhotoStatus(request, env, id, status) {
 
 async function adminDeletePhoto(request, env, id) {
   const photo = await env.online_uspomene_db
-    .prepare(`SELECT r2_key FROM photos WHERE id = ?`)
+    .prepare(`SELECT r2_key FROM photos WHERE id = ? AND upload_state = 'ready'`)
     .bind(id)
     .first();
 
@@ -898,8 +660,7 @@ async function adminDeletePhoto(request, env, id) {
     return jsonResponse(request, { error: "Fotografija nije pronađena." }, 404);
   }
 
-  const client = getR2Client(env);
-  await deleteR2Object(client, env, photo.r2_key);
+  await env.PHOTOS.delete(photo.r2_key);
 
   await env.online_uspomene_db.prepare(`DELETE FROM photos WHERE id = ?`).bind(id).run();
 
@@ -1029,6 +790,8 @@ function mapEventRow(row) {
     pendingPhotos: row.pending_photos ?? 0,
     guestCount: row.guest_count ?? 0,
     createdAt: row.created_at,
+    retentionDays: row.retention_days,
+    storageLimitBytes: row.storage_limit_bytes,
   };
 }
 
@@ -1058,124 +821,23 @@ function slugify(text) {
     .replace(/(^-|-$)/g, "");
 }
 
-function getR2Client(env) {
-  return new AwsClient({
-    accessKeyId: env.R2_ACCESS_KEY_ID,
-    secretAccessKey: env.R2_SECRET_ACCESS_KEY,
-    service: "s3",
-    region: "auto",
-  });
-}
-
-async function deleteR2Object(client, env, key) {
-  const endpoint = `https://${env.ACCOUNT_ID}.r2.cloudflarestorage.com`;
-  const objectUrl = `${endpoint}/${BUCKET_NAME}/${key}`;
-
-  const response = await client.fetch(objectUrl, { method: "DELETE" });
-
-  if (!response.ok && response.status !== 404) {
-    throw new Error(`R2 delete error: ${response.status}`);
-  }
-}
-
+// Use the configured native R2 binding rather than S3 credentials.
 async function listAllObjectSizes(env) {
-  const client = getR2Client(env);
-  const endpoint = `https://${env.ACCOUNT_ID}.r2.cloudflarestorage.com`;
-
-  let totalBytes = 0;
-  let continuationToken;
-
+  let total = 0;
+  let cursor;
   do {
-    let listUrl = `${endpoint}/${BUCKET_NAME}?list-type=2`;
-    if (continuationToken) {
-      listUrl += `&continuation-token=${encodeURIComponent(continuationToken)}`;
-    }
-
-    const response = await client.fetch(listUrl);
-    if (!response.ok) {
-      throw new Error(`R2 list error: ${response.status}`);
-    }
-
-    const xml = await response.text();
-    const { objects, isTruncated, nextToken } = parseListingWithSize(xml);
-
-    for (const obj of objects) totalBytes += obj.size;
-    continuationToken = isTruncated ? nextToken : null;
-  } while (continuationToken);
-
-  return totalBytes;
+    const page = await env.PHOTOS.list({cursor});
+    for (const item of page.objects) total += item.size;
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  return total;
 }
 
-function parseListingWithSize(xml) {
-  const objects = [];
-  const contentRegex = /<Contents>([\s\S]*?)<\/Contents>/g;
-
-  let match;
-  while ((match = contentRegex.exec(xml)) !== null) {
-    const block = match[1];
-    const key = getXmlValue(block, "Key");
-    const sizeStr = getXmlValue(block, "Size");
-
-    if (key) {
-      objects.push({ key, size: sizeStr ? parseInt(sizeStr, 10) : 0 });
-    }
-  }
-
-  const isTruncated = getXmlValue(xml, "IsTruncated") === "true";
-  const nextToken = getXmlValue(xml, "NextContinuationToken");
-
-  return { objects, isTruncated, nextToken };
-}
-
-function parseObjects(xml) {
-  const objects = [];
-
-  const contentRegex = /<Contents>([\s\S]*?)<\/Contents>/g;
-
-  let match;
-
-  while ((match = contentRegex.exec(xml)) !== null) {
-    const block = match[1];
-
-    const key = getXmlValue(block, "Key");
-    const uploaded = getXmlValue(block, "LastModified");
-
-    if (key) {
-      objects.push({
-        key,
-        uploaded,
-      });
-    }
-  }
-
-  return objects;
-}
-
-function getXmlValue(xml, tag) {
-  const regex = new RegExp(`<${tag}>([\\s\\S]*?)<\\/${tag}>`);
-
-  const match = xml.match(regex);
-
-  return match ? decodeXml(match[1]) : null;
-}
-
-function decodeXml(value) {
-  return value
-    .replaceAll("&amp;", "&")
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&apos;", "'");
-}
-
-function getExtension(filename) {
-  const index = filename.lastIndexOf(".");
-
-  if (index === -1) {
-    return "";
-  }
-
-  return filename.slice(index).toLowerCase();
+function validDate(value) {
+  if (value === undefined || value === null || value === "") return true;
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + "T00:00:00Z");
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0,10) === value;
 }
 
 function getCorsHeaders(request) {
@@ -1188,7 +850,7 @@ function getCorsHeaders(request) {
   return {
     "Access-Control-Allow-Origin": allowedOrigin,
     "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, X-Admin-Key",
+    "Access-Control-Allow-Headers": "Content-Type, X-Admin-Key, X-Upload-Id, X-Upload-Batch, X-File-Name, X-Guest-Name, X-Photo-Message",
     Vary: "Origin",
   };
 }
@@ -1198,6 +860,7 @@ function jsonResponse(request, data, status = 200) {
     status,
     headers: {
       "Content-Type": "application/json",
+    "Cache-Control": "no-store",
       ...getCorsHeaders(request),
     },
   });

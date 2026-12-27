@@ -6,3 +6,8 @@ dist/
 .wrangler/
 .DS_Store
 cors.json
+# Angular
+.angular/
+out-tsc/
+coverage/
+__pycache__/

@@ -1,0 +1,52 @@
+<div class="modal-backdrop" (click)="onClose()">
+      <div class="qr-modal edit-event-modal" (click)="$event.stopPropagation()">
+        <button class="modal-close" type="button" (click)="onClose()">
+          ×
+        </button>
+
+        <div class="modal-heading">
+          <span>UREDI DOGAĐAJ</span>
+          <h2>Postavke događaja</h2>
+          <p>Promijenite naziv ili datum događaja.</p>
+        </div>
+
+        <form class="new-event-form edit-event-form" (submit)="submit($event)">
+          <label>
+            Naziv događaja
+            <input type="text" [value]="name" (input)="name = $any($event.target).value" placeholder="Ana &amp; Marko" required>
+          </label>
+
+          <label>
+            Datum
+            <input type="date" [value]="eventDate" (input)="eventDate = $any($event.target).value">
+          </label>
+          <label>Rok galerije
+            <select [value]="retentionDays" (change)="retentionDays = +$any($event.target).value">
+              <option value="0">Bez automatskog isteka (postojeći / demo)</option>
+              <option value="30">30 dana</option>
+              <option value="90">90 dana</option>
+            </select>
+          </label>
+          <small>Rok se računa od datuma događaja (ili od kreiranja ako datum nije postavljen). Prostor: 5 GB.</small>
+
+          <div class="edit-event-link">
+            <div class="edit-event-link-header">
+              <span>Link događaja</span>
+              <small>QR kod koristi ovaj link</small>
+            </div>
+
+            <code>{{ guestEventUrl(event.slug) }}</code>
+          </div>
+
+          <div class="edit-event-actions">
+            <button class="edit-cancel-button" type="button" (click)="onClose()" [disabled]="saving">
+              Odustani
+            </button>
+
+            <button class="edit-save-button" type="submit" [disabled]="(!name.trim() || saving)">
+              {{ (saving ? "Spremanje..." : "Spremi promjene") }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>

@@ -1,0 +1,49 @@
+<div class="modal-backdrop" (click)="onClose()">
+      <div class="qr-modal" (click)="$event.stopPropagation()">
+        <button class="modal-close" (click)="onClose()">
+          ×
+        </button>
+
+        <div class="modal-heading">
+          <span>QR KOD</span>
+          <h2>{{ event.name }}</h2>
+        </div>
+
+        <div class="modal-qr">
+          @if (qrDataUrl) {
+<img [src]="qrDataUrl" [alt]="&quot;QR kod za &quot; + (event.name)">
+} @else {
+<div class="fake-qr large">
+              <span>▦</span>
+            </div>
+}
+        </div>
+
+        <div class="qr-status">
+          <span [class]="&quot;status-dot &quot; + ((event.isActive ? &quot;green&quot; : &quot;gray&quot;))"></span>
+          {{ (event.isActive ? "Događaj je aktivan — gosti mogu uploadati" : "Događaj je deaktiviran") }}
+        </div>
+
+        <div class="link-box">
+          <span>{{ link }}</span>
+          <button (click)="copyLink()">{{ (copied ? "Kopirano!" : "Kopiraj") }}</button>
+        </div>
+
+        <div class="modal-actions">
+          <button class="primary" (click)="downloadPng()">
+            ↓ PNG
+          </button>
+          <button class="secondary" (click)="downloadSvg()">
+            ↓ SVG
+          </button>
+          <button class="secondary" (click)="print()">
+            ♧ Print
+          </button>
+        </div>
+
+        <div class="danger-actions">
+          <button (click)="onRegenerate()">Regeneriraj QR (rotira link)</button>
+          <button (click)="onToggleActive()">{{ (event.isActive ? "Deaktiviraj" : "Aktiviraj") }}</button>
+        </div>
+      </div>
+    </div>
