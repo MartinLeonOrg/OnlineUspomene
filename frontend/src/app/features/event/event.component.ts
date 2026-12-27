@@ -9,8 +9,8 @@ import { environment } from '../../../environments/environment';
 
 type GuestView = 'home' | 'upload' | 'gallery' | 'lightbox';
 const PALETTE = {
-  pearl: '#FAF5EF', green: '#1A4332', gold: '#C5A065', white: '#FFFFFF',
-  greenDisabled: '#4A6B5D', goldLight: 'rgba(197, 160, 101, 0.3)',
+  pearl: 'var(--bg)', green: 'var(--accent-dark)', gold: 'var(--gold)', white: '#FFFFFF',
+  greenDisabled: '#61786a', goldLight: 'rgba(118, 145, 123, 0.3)',
 };
 
 @Component({
@@ -174,15 +174,15 @@ export class EventComponent implements OnInit, OnDestroy {
 
   btnStyle(type = 'primary', disabled = false): Record<string,string> {
     const base: Record<string,string> = {
-      width:'320px', 'max-width':'100%', padding:'15px 28px','border-radius':'99px','font-size':'14px',
-      'letter-spacing':'0.15em','text-transform':'uppercase','font-family':"'Cormorant Garamond', Georgia, serif",
+      width:'340px', 'max-width':'100%', padding:'16px 24px','border-radius':'12px','font-size':'15px',
+      'font-weight':'600','letter-spacing':'0.01em','font-family':'var(--sans)',
       cursor:disabled?'not-allowed':'pointer',border:'none',transition:'all 0.2s',display:'flex',
       'align-items':'center','justify-content':'center',opacity:disabled?'0.5':'1',
     };
-    return type==='primary' ? {...base,background:disabled?PALETTE.greenDisabled:PALETTE.green,color:PALETTE.pearl,'box-shadow':disabled?'none':'0 4px 20px rgba(26, 67, 50, 0.2)'}
-      : {...base,background:'transparent',color:PALETTE.gold,border:'1.5px solid '+PALETTE.gold};
+    return type==='primary' ? {...base,background:disabled?PALETTE.greenDisabled:'var(--accent)',color:'#fff','box-shadow':disabled?'none':'0 6px 16px rgba(38, 60, 50, 0.12)'}
+      : {...base,background:'var(--card)',color:PALETTE.green,border:'1px solid var(--border)'};
   }
 
   guestButtonStyle() { return {...this.btnStyle('primary',!this.guestNameInput.trim()),width:'100%'}; }
-  backBtn() { return {background:'none',border:'none',color:PALETTE.green,'font-size':'13px','letter-spacing':'0.15em','text-transform':'uppercase',cursor:'pointer',padding:'0 0 24px','font-family':'inherit'}; }
+  backBtn() { return {background:'none',border:'none',color:PALETTE.green,'font-size':'14px','font-weight':'600','letter-spacing':'0.01em',cursor:'pointer',padding:'0 0 24px','font-family':'inherit'}; }
 }
