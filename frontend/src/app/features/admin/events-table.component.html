@@ -1,64 +1,64 @@
 <div class="table-wrapper">
-      <table>
-        <thead>
-          <tr>
-            <th>Naziv</th>
-            <th>Slug</th>
-            <th>Datum</th>
-            <th>Status</th>
-            <th>Fotografije</th>
-            <th>Gosti</th>
-            <th>QR</th>
-            <th></th>
-          </tr>
-        </thead>
+  <table>
+    <thead>
+      <tr>
+        <th>Naziv</th>
+        <th>Slug</th>
+        <th>Datum</th>
+        <th>Status</th>
+        <th>Fotografije</th>
+        <th>Gosti</th>
+        <th>QR</th>
+        <th></th>
+      </tr>
+    </thead>
 
-        <tbody>
-          @for (event of events; track event.id) {
-<tr>
-              <td>
-                <div class="client-cell">
-                  <div class="client-avatar">{{ event.name.charAt(0) }}</div>
-                  <strong>{{ event.name }}</strong>
-                </div>
-              </td>
+    <tbody>
+      @for (event of events; track event.id) {
+        <tr>
+          <td>
+            <div class="client-cell">
+              <div class="client-avatar">{{ event.name.charAt(0) }}</div>
+              <strong>{{ event.name }}</strong>
+            </div>
+          </td>
 
-              <td>
-                <code>{{ event.slug }}</code>
-              </td>
+          <td>
+            <code>{{ event.slug }}</code>
+          </td>
 
-              <td>{{ (event.eventDate || "—") }}</td>
+          <td>{{ event.eventDate || '—' }}</td>
 
-              <td>
-                <button [class]="&quot;status &quot; + ((event.isActive ? &quot;active&quot; : &quot;draft&quot;))" (click)="onToggleActive(event)" title="Klikni za promjenu statusa">
-                  {{ (event.isActive ? "Aktivan" : "Neaktivan") }}
-                </button>
-              </td>
+          <td>
+            <button
+              [class]="'status ' + (event.isActive ? 'active' : 'draft')"
+              (click)="onToggleActive(event)"
+              title="Klikni za promjenu statusa"
+            >
+              {{ event.isActive ? 'Aktivan' : 'Neaktivan' }}
+            </button>
+          </td>
 
-              <td>{{ event.totalPhotos }}</td>
+          <td>{{ event.totalPhotos }}</td>
 
-              <td>{{ event.guestCount }}</td>
+          <td>{{ event.guestCount }}</td>
 
-              <td>
-                <button class="qr-mini" (click)="onQR(event)">
-                  <span>⌗</span>
-                  Otvori
-                </button>
-              </td>
+          <td>
+            <button class="qr-mini" (click)="onQR(event)">
+              <span>⌗</span>
+              Otvori
+            </button>
+          </td>
 
-              <td>
-                <div class="event-actions">
-                  <button class="more-button edit" (click)="onEdit(event)">
-                    Uredi
-                  </button>
+          <td>
+            <div class="event-actions">
+              <button class="more-button edit" (click)="onEdit(event)">Uredi</button>
 
-                  <button class="more-button danger" (click)="onDelete(event)">
-                    Obriši
-                  </button>
-                </div>
-              </td>
-            </tr>
-}
-        </tbody>
-      </table>
-    </div>
+              <button class="more-button danger" (click)="onDelete(event)">Obriši</button>
+            </div>
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>

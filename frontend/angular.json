@@ -12,26 +12,30 @@
         "build": {
           "builder": "@angular/build:application",
           "options": {
-            "outputPath": {"base":"dist/online-uspomene","browser":"browser"},
+            "outputPath": { "base": "dist/online-uspomene", "browser": "browser" },
             "index": "src/index.html",
             "browser": "src/main.ts",
             "polyfills": ["zone.js"],
             "tsConfig": "tsconfig.app.json",
             "inlineStyleLanguage": "scss",
-            "assets": [{"glob":"**/*","input":"public"}],
+            "assets": [{ "glob": "**/*", "input": "public" }],
             "styles": ["src/styles.scss"]
           },
           "configurations": {
-            "production": {"optimization": {"scripts": true,"styles":true,"fonts":false},"outputHashing":"all","budgets":[{"type":"initial","maximumWarning":"2MB","maximumError":"5MB"}]},
-            "development": {"optimization":false,"extractLicenses":false,"sourceMap":true}
+            "production": {
+              "optimization": { "scripts": true, "styles": true, "fonts": false },
+              "outputHashing": "all",
+              "budgets": [{ "type": "initial", "maximumWarning": "2MB", "maximumError": "5MB" }]
+            },
+            "development": { "optimization": false, "extractLicenses": false, "sourceMap": true }
           },
           "defaultConfiguration": "production"
         },
         "serve": {
           "builder": "@angular/build:dev-server",
           "configurations": {
-            "production":{"buildTarget":"online-uspomene:build:production"},
-            "development":{"buildTarget":"online-uspomene:build:development"}
+            "production": { "buildTarget": "online-uspomene:build:production" },
+            "development": { "buildTarget": "online-uspomene:build:development" }
           },
           "defaultConfiguration": "development"
         }

@@ -1,11 +1,70 @@
-:host {display:block; text-align:left;}
-.admin-login {min-height:100dvh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 75% 15%, #dfe8d8, transparent 56%),var(--bg);}
-.login-card {width:min(100%,440px);background:var(--card);border:1px solid var(--border);border-radius:24px;padding:36px;box-shadow:0 12px 40px rgba(38,60,50,.09);}
-.login-card .brand-icon {margin-bottom:20px;background:var(--accent);color:#fff;}
-.login-card h1 {font-family:var(--heading);font-size:27px;margin:0 0 12px;color:var(--text);letter-spacing:-.03em;}
-.login-card p {margin-bottom:20px;color:var(--text-soft);font-size:14px;line-height:1.55;}
-.login-card label {display:block;margin-bottom:8px;font-size:14px;font-weight:600;}
-.login-card input {width:100%;border:1px solid var(--border);border-radius:10px;padding:13px;margin-bottom:15px;background:white;color:var(--text);}
-.login-card button {width:100%;justify-content:center;margin-left:0;min-height:44px;}
-.admin-user .dots {border:0;background:transparent;color:#fff;cursor:pointer;font-size:12px;}
-@media(max-width:480px){.login-card{padding:27px;}}
+:host {
+  display: block;
+  text-align: left;
+}
+.admin-login {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: radial-gradient(ellipse at 75% 15%, #dfe8d8, transparent 56%), var(--bg);
+}
+.login-card {
+  width: min(100%, 440px);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  padding: 36px;
+  box-shadow: 0 12px 40px rgba(38, 60, 50, 0.09);
+}
+.login-card .brand-icon {
+  margin-bottom: 20px;
+  background: var(--accent);
+  color: #fff;
+}
+.login-card h1 {
+  font-family: var(--heading);
+  font-size: 27px;
+  margin: 0 0 12px;
+  color: var(--text);
+  letter-spacing: -0.03em;
+}
+.login-card p {
+  margin-bottom: 20px;
+  color: var(--text-soft);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.login-card label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.login-card input {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 13px;
+  margin-bottom: 15px;
+  background: white;
+  color: var(--text);
+}
+.login-card button {
+  width: 100%;
+  justify-content: center;
+  margin-left: 0;
+  min-height: 44px;
+}
+.admin-user .dots {
+  border: 0;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+  font-size: 12px;
+}
+@media (max-width: 480px) {
+  .login-card {
+    padding: 27px;
+  }
+}

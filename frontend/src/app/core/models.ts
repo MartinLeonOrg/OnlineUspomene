@@ -69,6 +69,17 @@ export interface DashboardStats {
   storage: { usedGB: number; totalGB: number };
 }
 
-export interface Dashboard { stats: DashboardStats; recentPhotos: RecentPhoto[]; }
-export interface EventPayload { name: string; eventDate?: string | null; retentionDays?: number; }
-export interface GuestPayload { name: string; email?: string; phone?: string; }
+export interface Dashboard {
+  stats: DashboardStats;
+  recentPhotos: RecentPhoto[];
+}
+export interface EventPayload {
+  name: string;
+  eventDate?: string | null;
+  retentionDays?: number;
+}
+export interface GuestPayload {
+  name: string;
+  email?: string;
+  phone?: string;
+}

@@ -1,49 +1,46 @@
-<div class="modal-backdrop" (click)="onClose()">
-      <div class="qr-modal" (click)="$event.stopPropagation()">
-        <button class="modal-close" (click)="onClose()">
-          ×
-        </button>
+<div
+  class="modal-backdrop"
+  role="presentation"
+  (click)="$event.target === $event.currentTarget ? onClose() : null"
+  (keydown.escape)="onClose()"
+>
+  <div class="qr-modal" role="dialog" aria-modal="true" aria-label="QR kod">
+    <button class="modal-close" aria-label="Zatvori" (click)="onClose()">×</button>
 
-        <div class="modal-heading">
-          <span>QR KOD</span>
-          <h2>{{ event.name }}</h2>
-        </div>
-
-        <div class="modal-qr">
-          @if (qrDataUrl) {
-<img [src]="qrDataUrl" [alt]="&quot;QR kod za &quot; + (event.name)">
-} @else {
-<div class="fake-qr large">
-              <span>▦</span>
-            </div>
-}
-        </div>
-
-        <div class="qr-status">
-          <span [class]="&quot;status-dot &quot; + ((event.isActive ? &quot;green&quot; : &quot;gray&quot;))"></span>
-          {{ (event.isActive ? "Događaj je aktivan — gosti mogu uploadati" : "Događaj je deaktiviran") }}
-        </div>
-
-        <div class="link-box">
-          <span>{{ link }}</span>
-          <button (click)="copyLink()">{{ (copied ? "Kopirano!" : "Kopiraj") }}</button>
-        </div>
-
-        <div class="modal-actions">
-          <button class="primary" (click)="downloadPng()">
-            ↓ PNG
-          </button>
-          <button class="secondary" (click)="downloadSvg()">
-            ↓ SVG
-          </button>
-          <button class="secondary" (click)="print()">
-            ♧ Print
-          </button>
-        </div>
-
-        <div class="danger-actions">
-          <button (click)="onRegenerate()">Regeneriraj QR (rotira link)</button>
-          <button (click)="onToggleActive()">{{ (event.isActive ? "Deaktiviraj" : "Aktiviraj") }}</button>
-        </div>
-      </div>
+    <div class="modal-heading">
+      <span>QR KOD</span>
+      <h2>{{ event.name }}</h2>
     </div>
+
+    <div class="modal-qr">
+      @if (qrDataUrl) {
+        <img [src]="qrDataUrl" [alt]="'QR kod za ' + event.name" />
+      } @else {
+        <div class="fake-qr large">
+          <span>▦</span>
+        </div>
+      }
+    </div>
+
+    <div class="qr-status">
+      <span [class]="'status-dot ' + (event.isActive ? 'green' : 'gray')"></span>
+      {{ event.isActive ? 'Događaj je aktivan — gosti mogu uploadati' : 'Događaj je deaktiviran' }}
+    </div>
+
+    <div class="link-box">
+      <span>{{ link }}</span>
+      <button (click)="copyLink()">{{ copied ? 'Kopirano!' : 'Kopiraj' }}</button>
+    </div>
+
+    <div class="modal-actions">
+      <button class="primary" (click)="downloadPng()">↓ PNG</button>
+      <button class="secondary" (click)="downloadSvg()">↓ SVG</button>
+      <button class="secondary" (click)="print()">♧ Print</button>
+    </div>
+
+    <div class="danger-actions">
+      <button (click)="onRegenerate()">Regeneriraj QR (rotira link)</button>
+      <button (click)="onToggleActive()">{{ event.isActive ? 'Deaktiviraj' : 'Aktiviraj' }}</button>
+    </div>
+  </div>
+</div>

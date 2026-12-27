@@ -1,273 +1,789 @@
 @if (eventLoading) {
-<div style="min-height: 100dvh; font-family: var(--sans); display: flex; align-items: center; justify-content: center; font-size: 16px; letter-spacing: 0.1em" [ngStyle]="{'background': PALETTE.pearl, 'color': PALETTE.green}">
-        Učitavanje…
-      </div>
+  <div
+    style="
+      min-height: 100dvh;
+      font-family: var(--sans);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      letter-spacing: 0.1em;
+    "
+    [ngStyle]="{ background: PALETTE.pearl, color: PALETTE.green }"
+  >
+    Učitavanje…
+  </div>
 } @else if (eventError) {
-<div style="min-height: 100dvh; font-family: var(--sans); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px" [ngStyle]="{'background': PALETTE.pearl, 'color': PALETTE.green}">
-        <div class="guest-heading" style="font-size: 28px; font-style: italic; margin-bottom: 10px">
-          Stranica nije pronađena
-        </div>
-        <p style="font-size: 15px; color: var(--text-soft); max-width: 320px">{{ eventError }}</p>
-      </div>
+  <div
+    style="
+      min-height: 100dvh;
+      font-family: var(--sans);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 20px;
+    "
+    [ngStyle]="{ background: PALETTE.pearl, color: PALETTE.green }"
+  >
+    <div class="guest-heading" style="font-size: 28px; font-style: italic; margin-bottom: 10px">
+      Stranica nije pronađena
+    </div>
+    <p style="font-size: 15px; color: var(--text-soft); max-width: 320px">
+      {{ eventError }}
+    </p>
+  </div>
 } @else if (!eventIsActive) {
-<div style="min-height: 100dvh; font-family: var(--sans); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px" [ngStyle]="{'background': PALETTE.pearl, 'color': PALETTE.green}">
-        <div class="guest-heading" style="font-size: 28px; font-style: italic; margin-bottom: 10px">{{ displayNames }}</div>
-        <p style="font-size: 15px; color: var(--text-soft); max-width: 320px">
-          Ova stranica trenutno nije aktivna. Provjerite s domaćinima je li QR kod još u upotrebi.
-        </p>
-      </div>
+  <div
+    style="
+      min-height: 100dvh;
+      font-family: var(--sans);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 20px;
+    "
+    [ngStyle]="{ background: PALETTE.pearl, color: PALETTE.green }"
+  >
+    <div class="guest-heading" style="font-size: 28px; font-style: italic; margin-bottom: 10px">
+      {{ displayNames }}
+    </div>
+    <p style="font-size: 15px; color: var(--text-soft); max-width: 320px">
+      Ova stranica trenutno nije aktivna. Provjerite s domaćinima je li QR kod još u upotrebi.
+    </p>
+  </div>
 } @else {
-<div class="guest-shell" style="min-height: 100dvh; font-family: var(--sans); position: relative; overflow-x: hidden; overflow-y: visible" [ngStyle]="{'background': PALETTE.pearl, 'color': PALETTE.green}">
-      @if (showGuestModal) {
-<div style="position: fixed; inset: 0; z-index: 1000; background: rgba(23, 38, 29, 0.55); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 20px">
-          <div class="guest-dialog" style="width: 100%; max-width: 400px; border-radius: 22px; padding: 36px 28px; text-align: center; box-shadow: 0 24px 80px rgba(23, 38, 29, 0.25); border: 1px solid rgba(118, 145, 123, 0.25)" [ngStyle]="{'background': PALETTE.pearl}">
-            <div style="font-size: 12px; letter-spacing: 0.3em; text-transform: uppercase; margin-bottom: 12px" [ngStyle]="{'color': PALETTE.gold}">
-              Dobrodošli
+  <div
+    class="guest-shell"
+    style="
+      min-height: 100dvh;
+      font-family: var(--sans);
+      position: relative;
+      overflow-x: hidden;
+      overflow-y: visible;
+    "
+    [ngStyle]="{ background: PALETTE.pearl, color: PALETTE.green }"
+  >
+    @if (showGuestModal) {
+      <div
+        style="
+          position: fixed;
+          inset: 0;
+          z-index: 1000;
+          background: rgba(23, 38, 29, 0.55);
+          backdrop-filter: blur(6px);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 20px;
+        "
+      >
+        <div
+          class="guest-dialog"
+          style="
+            width: 100%;
+            max-width: 400px;
+            border-radius: 22px;
+            padding: 36px 28px;
+            text-align: center;
+            box-shadow: 0 24px 80px rgba(23, 38, 29, 0.25);
+            border: 1px solid rgba(118, 145, 123, 0.25);
+          "
+          [ngStyle]="{ background: PALETTE.pearl }"
+        >
+          <div
+            style="
+              font-size: 12px;
+              letter-spacing: 0.3em;
+              text-transform: uppercase;
+              margin-bottom: 12px;
+            "
+            [ngStyle]="{ color: PALETTE.gold }"
+          >
+            Dobrodošli
+          </div>
+
+          <div
+            class="guest-heading"
+            style="font-size: 32px; font-style: italic; margin-bottom: 10px"
+          >
+            Drago nam je što ste ovdje ♡
+          </div>
+
+          <p
+            style="font-size: 15px; line-height: 1.6; color: var(--text-soft); margin-bottom: 26px"
+          >
+            Upišite svoje ime ili nadimak kako bismo znali tko je podijelio uspomene.
+          </p>
+          <input
+            type="text"
+            [value]="guestNameInput"
+            maxlength="80"
+            placeholder="Vaše ime ili nadimak"
+            aria-label="Vaše ime ili nadimak"
+            (input)="guestNameInput = $any($event.target).value"
+            (keydown.enter)="saveGuestName()"
+            style="
+              width: 100%;
+              box-sizing: border-box;
+              padding: 14px 16px;
+              border-radius: 12px;
+              border: 1px solid var(--border);
+              background: rgba(255, 255, 255, 0.7);
+              font-size: 16px;
+              font-family: inherit;
+              outline: none;
+              margin-bottom: 18px;
+            "
+            [ngStyle]="{ color: PALETTE.green }"
+          />
+
+          <button
+            type="button"
+            (click)="saveGuestName()"
+            [disabled]="!guestNameInput.trim()"
+            [ngStyle]="guestButtonStyle()"
+          >
+            Nastavi
+          </button>
+        </div>
+      </div>
+    }
+    <div
+      style="
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 0;
+        background:
+          radial-gradient(ellipse at 20% 10%, rgba(163, 183, 148, 0.13) 0%, transparent 60%),
+          radial-gradient(ellipse at 80% 80%, rgba(190, 205, 177, 0.1) 0%, transparent 55%);
+      "
+    ></div>
+
+    <svg
+      style="
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 120px;
+        height: 120px;
+        opacity: 0.18;
+        pointer-events: none;
+        z-index: 1;
+      "
+      viewBox="0 0 120 120"
+    >
+      <path d="M10,10 Q60,10 10,60" stroke="#76917b" stroke-width="1.2" fill="none"></path>
+      <path d="M10,10 L10,40 M10,10 L40,10" stroke="#76917b" stroke-width="1" fill="none"></path>
+      <circle cx="10" cy="10" r="3" fill="#76917b"></circle>
+    </svg>
+    <svg
+      style="
+        position: fixed;
+        bottom: 0;
+        right: 0;
+        width: 120px;
+        height: 120px;
+        opacity: 0.18;
+        pointer-events: none;
+        z-index: 1;
+        transform: rotate(180deg);
+      "
+      viewBox="0 0 120 120"
+    >
+      <path d="M10,10 Q60,10 10,60" stroke="#76917b" stroke-width="1.2" fill="none"></path>
+      <path d="M10,10 L10,40 M10,10 L40,10" stroke="#76917b" stroke-width="1" fill="none"></path>
+      <circle cx="10" cy="10" r="3" fill="#76917b"></circle>
+    </svg>
+
+    <div
+      class="guest-content"
+      style="
+        position: relative;
+        z-index: 2;
+        max-width: 680px;
+        margin: 0 auto;
+        padding: 0 20px calc(80px + env(safe-area-inset-bottom));
+      "
+    >
+      @if (view === 'home') {
+        <div class="guest-hero" style="text-align: center; padding-top: 60px">
+          <div
+            class="guest-heading couple-names"
+            style="
+              font-size: 52px;
+              line-height: 1.1;
+              font-weight: 400;
+              margin-bottom: 8px;
+              font-style: italic;
+            "
+          >
+            {{ displayNames }}
+          </div>
+          <div
+            style="width: 60px; height: 1px; background: #76917b; margin: 18px auto; opacity: 0.6"
+          ></div>
+          <div
+            style="
+              font-size: 15px;
+              letter-spacing: 0.15em;
+              color: var(--text-soft);
+              margin-bottom: 8px;
+            "
+          >
+            {{ displayDate }}
+          </div>
+          @if (guestName) {
+            <div style="margin-top: 12px; font-size: 15px; color: var(--muted); font-style: italic">
+              Bok, {{ guestName }} ♡
             </div>
+          }
+          <p
+            style="
+              font-size: 16px;
+              line-height: 1.8;
+              color: var(--text-soft);
+              margin: 26px auto 32px;
+              max-width: 390px;
+            "
+          >
+            Drago nam je što ovaj poseban dan možemo podijeliti s vama. Podijelite svoje fotografije
+            s nama!
+          </p>
 
-            <div class="guest-heading" style="font-size: 32px; font-style: italic; margin-bottom: 10px">
-              Drago nam je što ste ovdje ♡
-            </div>
-
-            <p style="font-size: 15px; line-height: 1.6; color: var(--text-soft); margin-bottom: 26px">
-              Upišite svoje ime ili nadimak kako bismo znali tko je podijelio uspomene.
-            </p>
-            <input type="text" [value]="guestNameInput" maxlength="80" autofocus placeholder="Vaše ime ili nadimak" (input)="guestNameInput = $any($event.target).value" (keydown.enter)="saveGuestName()" style="width: 100%; box-sizing: border-box; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--border); background: rgba(255,255,255,0.7); font-size: 16px; font-family: inherit; outline: none; margin-bottom: 18px" [ngStyle]="{'color': PALETTE.green}">
-
-            <button type="button" (click)="saveGuestName()" [disabled]="!guestNameInput.trim()" [ngStyle]="guestButtonStyle()">
-              Nastavi
+          <div style="display: flex; flex-direction: column; gap: 14px; align-items: center">
+            <button (click)="setView('upload')" [ngStyle]="btnStyle('primary')">
+              Dodaj fotografije
             </button>
+            <button (click)="setView('gallery')" [ngStyle]="btnStyle('secondary')">
+              Galerija fotografija
+            </button>
+          </div>
+
+          <div
+            style="
+              margin-top: 60px;
+              font-size: 12px;
+              letter-spacing: 0.2em;
+              color: var(--gold);
+              text-transform: uppercase;
+            "
+          >
+            ✦   Hvala vam što ste s nama u svakom trenutku  ✦
           </div>
         </div>
-}
-      <div style="position: fixed; inset: 0; pointer-events: none; z-index: 0; background: 
-          radial-gradient(ellipse at 20% 10%, rgba(163,183,148,0.13) 0%, transparent 60%),
-          radial-gradient(ellipse at 80% 80%, rgba(190,205,177,0.10) 0%, transparent 55%)
-        "></div>
+      }
 
-      <svg style="position: fixed; top: 0; left: 0; width: 120px; height: 120px; opacity: 0.18; pointer-events: none; z-index: 1" viewBox="0 0 120 120">
-        <path d="M10,10 Q60,10 10,60" stroke="#76917b" stroke-width="1.2" fill="none"></path>
-        <path d="M10,10 L10,40 M10,10 L40,10" stroke="#76917b" stroke-width="1" fill="none"></path>
-        <circle cx="10" cy="10" r="3" fill="#76917b"></circle>
-      </svg>
-      <svg style="position: fixed; bottom: 0; right: 0; width: 120px; height: 120px; opacity: 0.18; pointer-events: none; z-index: 1; transform: rotate(180deg)" viewBox="0 0 120 120">
-        <path d="M10,10 Q60,10 10,60" stroke="#76917b" stroke-width="1.2" fill="none"></path>
-        <path d="M10,10 L10,40 M10,10 L40,10" stroke="#76917b" stroke-width="1" fill="none"></path>
-        <circle cx="10" cy="10" r="3" fill="#76917b"></circle>
-      </svg>
+      @if (view === 'upload') {
+        <div class="guest-panel" style="padding-top: 40px">
+          <button (click)="resetUpload(true)" [disabled]="isUploading" [ngStyle]="backBtn()">
+            ← Povratak
+          </button>
+          <div style="text-align: center; margin-bottom: 32px">
+            <div
+              style="
+                font-size: 13px;
+                letter-spacing: 0.3em;
+                color: #76917b;
+                text-transform: uppercase;
+                margin-bottom: 10px;
+              "
+            >
+              Podijeli trenutak
+            </div>
+            <div class="guest-heading" style="font-size: 36px; font-style: italic">
+              Dodaj fotografije
+            </div>
+            <div style="width: 40px; height: 1px; background: #76917b; margin: 14px auto"></div>
+            <div style="font-size: 14px; color: var(--muted)">
+              Odjednom možete dodati najviše {{ MAX }} fotografija
+            </div>
+          </div>
 
-      <div class="guest-content" style="position: relative; z-index: 2; max-width: 680px; margin: 0 auto; padding: 0 20px calc(80px + env(safe-area-inset-bottom))">
-        
-        @if ((view === "home")) {
-<div class="guest-hero" style="text-align: center; padding-top: 60px">
-            <div class="guest-heading couple-names" style="font-size: 52px; line-height: 1.1; font-weight: 400; margin-bottom: 8px; font-style: italic">
-              {{ displayNames }}
-            </div>
-            <div style="width: 60px; height: 1px; background: #76917b; margin: 18px auto; opacity: 0.6"></div>
-            <div style="font-size: 15px; letter-spacing: 0.15em; color: var(--text-soft); margin-bottom: 8px">
-              {{ displayDate }}
-            </div>
-            @if (guestName) {
-<div style="margin-top: 12px; font-size: 15px; color: var(--muted); font-style: italic">
-                Bok, {{ guestName }} ♡
+          @if (!done) {
+            <div
+              class="upload-dropzone"
+              role="button"
+              tabindex="0"
+              [attr.aria-disabled]="isUploading"
+              (keydown.enter)="!isUploading && fileInput.click()"
+              (keydown.space)="$event.preventDefault(); !isUploading && fileInput.click()"
+              (dragover)="$event.preventDefault(); drag = true"
+              (dragleave)="drag = false"
+              (drop)="handleDrop($event)"
+              (click)="!isUploading &amp;&amp; fileInput.click()"
+              style="
+                border-radius: 16px;
+                padding: 44px 20px;
+                text-align: center;
+                transition: all 0.2s;
+                margin-bottom: 20px;
+              "
+              [ngStyle]="{
+                border: '2px dashed ' + (drag ? '#76917b' : 'var(--border)'),
+                cursor: isUploading ? 'default' : 'pointer',
+                background: drag ? 'rgba(118,145,123,0.07)' : 'rgba(255,255,255,0.5)',
+              }"
+            >
+              <svg
+                width="38"
+                height="34"
+                viewBox="0 0 38 34"
+                fill="none"
+                style="margin-bottom: 12px; opacity: 0.45"
+              >
+                <path
+                  d="M14 4L11.5 8H4C2.34 8 1 9.34 1 11V29C1 30.66 2.34 32 4 32H34C35.66 32 37 30.66 37 29V11C37 9.34 35.66 8 34 8H26.5L24 4H14Z"
+                  stroke="#76917b"
+                  stroke-width="1.6"
+                  fill="none"
+                ></path>
+                <circle
+                  cx="19"
+                  cy="20"
+                  r="6"
+                  stroke="#76917b"
+                  stroke-width="1.6"
+                  fill="none"
+                ></circle>
+              </svg>
+              <div style="font-size: 15px; color: var(--text-soft); font-style: italic">
+                {{
+                  files.length
+                    ? 'Odabrano fotografija: ' + files.length
+                    : 'Povucite fotografije ovdje ili kliknite za odabir'
+                }}
               </div>
-}
-            <p style="font-size: 16px; line-height: 1.8; color: var(--text-soft); margin: 26px auto 32px; max-width: 390px">
-              Drago nam je što ovaj poseban dan možemo podijeliti s vama. Podijelite svoje
-              fotografije s nama!
+              <div style="font-size: 12px; color: var(--muted); margin-top: 6px">
+                JPG, PNG, WEBP, HEIC · najviše {{ MAX }} datoteka · 25 MB po fotografiji
+              </div>
+              <input
+                (click)="$event.stopPropagation()"
+                #fileInput
+                type="file"
+                multiple
+                accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
+                style="display: none"
+                (change)="handleFiles($any($event.target).files)"
+              />
+            </div>
+
+            @if (selectionError) {
+              <p role="alert" style="color: #9e3b24; margin-bottom: 15px">
+                {{ selectionError }}
+              </p>
+            }
+            @if (files.length > 0) {
+              <div style="margin-bottom: 20px">
+                @for (f of files; track $index; let i = $index) {
+                  <div
+                    style="
+                      display: flex;
+                      align-items: center;
+                      gap: 10px;
+                      padding: 8px 0;
+                      border-bottom: 1px solid rgba(118, 145, 123, 0.15);
+                    "
+                  >
+                    <svg
+                      width="14"
+                      height="14"
+                      viewBox="0 0 14 14"
+                      fill="none"
+                      style="opacity: 0.4; flex-shrink: 0"
+                    >
+                      <rect
+                        x="1"
+                        y="1"
+                        width="12"
+                        height="12"
+                        rx="2"
+                        stroke="#76917b"
+                        stroke-width="1.2"
+                      ></rect>
+                      <circle cx="4.5" cy="4.5" r="1" fill="#76917b"></circle>
+                      <path
+                        d="M1 9.5L4 6.5L6.5 9L9.5 5.5L13 9.5"
+                        stroke="#76917b"
+                        stroke-width="1.1"
+                      ></path>
+                    </svg>
+                    <span
+                      style="
+                        flex: 1;
+                        font-size: 13px;
+                        color: var(--text);
+                        overflow: hidden;
+                        text-overflow: ellipsis;
+                        white-space: nowrap;
+                      "
+                    >
+                      {{ f.name }}
+                    </span>
+                    <span style="font-size: 11px; color: var(--muted)">
+                      {{ (f.size / 1024 / 1024).toFixed(1) }} MB
+                    </span>
+                    @if (progress[i] !== undefined) {
+                      <span
+                        style="
+                          font-size: 11px;
+                          min-width: 36px;
+                          text-align: right;
+                          font-family: monospace;
+                        "
+                        [ngStyle]="{
+                          color:
+                            progress[i] === -1
+                              ? '#cc4400'
+                              : progress[i] === 100
+                                ? '#6aaa6a'
+                                : '#76917b',
+                        }"
+                      >
+                        {{
+                          progress[i] === -1
+                            ? 'greška'
+                            : progress[i] === 100
+                              ? '✓'
+                              : progress[i] + '%'
+                        }}
+                      </span>
+                    }
+                  </div>
+                }
+              </div>
+            }
+            @if (files.length > 0 && !isUploading) {
+              <div
+                style="
+                  margin-bottom: 24px;
+                  padding: 18px;
+                  border-radius: 14px;
+                  background: rgba(255, 255, 255, 0.45);
+                  border: 1px solid rgba(118, 145, 123, 0.2);
+                "
+              >
+                <label
+                  for="guest-message"
+                  style="display: block; font-size: 15px; color: var(--text); margin-bottom: 8px"
+                >
+                  Poruka za domaćine
+                </label>
+
+                <div
+                  style="
+                    font-size: 12px;
+                    color: var(--muted);
+                    margin-bottom: 10px;
+                    font-style: italic;
+                  "
+                >
+                  Opcionalno — možete ostaviti nekoliko riječi ♡
+                </div>
+
+                <textarea
+                  id="guest-message"
+                  [value]="message"
+                  maxlength="300"
+                  [rows]="4"
+                  placeholder="Želimo vam sve najbolje..."
+                  (input)="message = $any($event.target).value"
+                  style="
+                    width: 100%;
+                    box-sizing: border-box;
+                    resize: vertical;
+                    padding: 13px 14px;
+                    border-radius: 12px;
+                    border: 1px solid var(--border);
+                    background: rgba(255, 255, 255, 0.7);
+                    font-size: 15px;
+                    line-height: 1.5;
+                    font-family: inherit;
+                    outline: none;
+                  "
+                  [ngStyle]="{ color: PALETTE.green }"
+                ></textarea>
+
+                <div
+                  style="text-align: right; margin-top: 5px; font-size: 11px; color: var(--muted)"
+                >
+                  {{ message.length }}/300
+                </div>
+              </div>
+            }
+            @if (progressCount > 0) {
+              <div style="margin-bottom: 20px">
+                <div
+                  style="
+                    display: flex;
+                    justify-content: space-between;
+                    font-size: 12px;
+                    color: var(--muted);
+                    margin-bottom: 6px;
+                  "
+                >
+                  <span style="letter-spacing: 0.05em">Učitavanje…</span>
+                  <span style="font-family: monospace">{{ totalProgress }}%</span>
+                </div>
+                <div
+                  style="height: 6px; border-radius: 99px; background: #dfe7db; overflow: hidden"
+                >
+                  <div
+                    style="
+                      height: 100%;
+                      border-radius: 99px;
+                      background: linear-gradient(90deg, #81977b, #496552);
+                      transition: width 0.15s ease;
+                    "
+                    [ngStyle]="{ width: totalProgress + '%' }"
+                  ></div>
+                </div>
+              </div>
+            }
+
+            @if (uploadError) {
+              <p role="alert" style="color: #9e3b24; margin-bottom: 15px">
+                {{ uploadError }}
+              </p>
+            }
+            <div style="display: flex; justify-content: center">
+              <button
+                (click)="uploadAll()"
+                [disabled]="!files.length || isUploading"
+                [ngStyle]="btnStyle('primary', !files.length || isUploading)"
+              >
+                {{
+                  isUploading
+                    ? 'Slanje… ' + totalProgress + '%'
+                    : uploadError
+                      ? 'Pokušaj ponovno'
+                      : 'Pošalji fotografije'
+                }}
+              </button>
+            </div>
+          } @else {
+            <div style="text-align: center; padding: 40px 0">
+              <svg
+                width="52"
+                height="52"
+                viewBox="0 0 52 52"
+                fill="none"
+                style="margin-bottom: 16px"
+              >
+                <circle
+                  cx="26"
+                  cy="26"
+                  r="24"
+                  stroke="#76917b"
+                  stroke-width="1.4"
+                  opacity="0.4"
+                ></circle>
+                <path
+                  d="M15 26L22 33L37 18"
+                  stroke="#76917b"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                ></path>
+              </svg>
+              <div
+                class="guest-heading"
+                style="font-size: 28px; font-style: italic; margin-bottom: 10px"
+              >
+                Hvala vam!
+              </div>
+              <p
+                style="
+                  font-size: 15px;
+                  color: var(--text-soft);
+                  line-height: 1.8;
+                  margin-bottom: 32px;
+                  font-style: italic;
+                  max-width: 300px;
+                  margin: 0 auto 32px;
+                "
+              >
+                Vaše fotografije uspješno su dodane u galeriju.
+              </p>
+              <div style="display: flex; flex-direction: column; gap: 12px; align-items: center">
+                <button (click)="setView('gallery')" [ngStyle]="btnStyle('primary')">
+                  Otvori galeriju
+                </button>
+                <button (click)="resetUpload()" [ngStyle]="btnStyle('secondary')">
+                  Dodaj još fotografija
+                </button>
+              </div>
+            </div>
+          }
+        </div>
+      }
+
+      @if (view === 'gallery') {
+        <div class="guest-panel" style="padding-top: 40px">
+          <button (click)="setView('home')" [ngStyle]="backBtn()">← Natrag</button>
+          <div style="text-align: center; margin-bottom: 28px">
+            <div
+              style="
+                font-size: 13px;
+                letter-spacing: 0.3em;
+                color: #76917b;
+                text-transform: uppercase;
+                margin-bottom: 10px;
+              "
+            >
+              Zajednički trenutci
+            </div>
+            <div class="guest-heading" style="font-size: 36px; font-style: italic">Galerija</div>
+            <div style="width: 40px; height: 1px; background: #76917b; margin: 14px auto"></div>
+            <div style="font-size: 13px; color: var(--muted)">
+              {{
+                loadingGallery
+                  ? 'Učitavanje…'
+                  : photos.length + ' fotografija · kliknite za povećanje'
+              }}
+            </div>
+          </div>
+
+          @if (galleryError) {
+            <p role="alert" style="color: #9e3b24; padding: 28px">
+              {{ galleryError }}
             </p>
-
-            <div style="display: flex; flex-direction: column; gap: 14px; align-items: center">
-              <button (click)="setView(&quot;upload&quot;)" [ngStyle]="btnStyle(&quot;primary&quot;)">
-                Dodaj fotografije
-              </button>
-              <button (click)="setView(&quot;gallery&quot;)" [ngStyle]="btnStyle(&quot;secondary&quot;)">
-                Galerija fotografija
-              </button>
+            <button (click)="loadPhotos()" [ngStyle]="backBtn()">Pokušaj ponovno</button>
+          } @else if (loadingGallery) {
+            <div
+              style="
+                text-align: center;
+                padding: 60px 0;
+                color: #76917b;
+                font-size: 14px;
+                letter-spacing: 0.1em;
+              "
+            >
+              Učitavanje galerije…
             </div>
-
-            <div style="margin-top: 60px; font-size: 12px; letter-spacing: 0.2em; color: var(--gold); text-transform: uppercase">
-              ✦   Hvala vam što ste s nama u svakom trenutku  ✦
-            </div>
-          </div>
-}
-
-        
-        @if ((view === "upload")) {
-<div class="guest-panel" style="padding-top: 40px">
-            <button (click)="resetUpload(true)" [disabled]="isUploading" [ngStyle]="backBtn()">
-              ← Povratak
-            </button>
-            <div style="text-align: center; margin-bottom: 32px">
-              <div style="font-size: 13px; letter-spacing: 0.3em; color: #76917b; text-transform: uppercase; margin-bottom: 10px">
-                Podijeli trenutak
-              </div>
-              <div class="guest-heading" style="font-size: 36px; font-style: italic">Dodaj fotografije</div>
-              <div style="width: 40px; height: 1px; background: #76917b; margin: 14px auto"></div>
-              <div style="font-size: 14px; color: var(--muted)">
-                Odjednom možete dodati najviše {{ MAX }} fotografija
-              </div>
-            </div>
-
-            @if (!done) {
-
-                <div class="upload-dropzone" (dragover)="$event.preventDefault(); drag = true" (dragleave)="drag = false" (drop)="handleDrop($event)" (click)="!isUploading &amp;&amp; fileInput.click()" style="border-radius: 16px; padding: 44px 20px; text-align: center; transition: all 0.2s; margin-bottom: 20px" [ngStyle]="{'border': &quot;2px dashed &quot; + ((drag ? &quot;#76917b&quot; : &quot;var(--border)&quot;)), 'cursor': (isUploading ? &quot;default&quot; : &quot;pointer&quot;), 'background': (drag ? &quot;rgba(118,145,123,0.07)&quot; : &quot;rgba(255,255,255,0.5)&quot;)}">
-                  <svg width="38" height="34" viewBox="0 0 38 34" fill="none" style="margin-bottom: 12px; opacity: 0.45">
-                    <path d="M14 4L11.5 8H4C2.34 8 1 9.34 1 11V29C1 30.66 2.34 32 4 32H34C35.66 32 37 30.66 37 29V11C37 9.34 35.66 8 34 8H26.5L24 4H14Z" stroke="#76917b" stroke-width="1.6" fill="none"></path>
-                    <circle cx="19" cy="20" r="6" stroke="#76917b" stroke-width="1.6" fill="none"></circle>
-                  </svg>
-                  <div style="font-size: 15px; color: var(--text-soft); font-style: italic">
-                    {{ (files.length ? "Odabrano fotografija: " + (files.length) : "Povucite fotografije ovdje ili kliknite za odabir") }}
-                  </div>
-                  <div style="font-size: 12px; color: var(--muted); margin-top: 6px">
-                    JPG, PNG, WEBP, HEIC · najviše {{ MAX }} datoteka · 25 MB po fotografiji
-                  </div>
-                  <input (click)="$event.stopPropagation()" #fileInput type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif" style="display: none" (change)="handleFiles($any($event.target).files)">
-                </div>
-
-                @if (selectionError) { <p role="alert" style="color:#9e3b24; margin-bottom:15px">{{selectionError}}</p> }
-                @if ((files.length > 0)) {
-<div style="margin-bottom: 20px">
-                    @for (f of files; track $index; let i = $index) {
-<div style="display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid rgba(118,145,123,0.15)">
-                        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" style="opacity: 0.4; flex-shrink: 0">
-                          <rect x="1" y="1" width="12" height="12" rx="2" stroke="#76917b" stroke-width="1.2"></rect>
-                          <circle cx="4.5" cy="4.5" r="1" fill="#76917b"></circle>
-                          <path d="M1 9.5L4 6.5L6.5 9L9.5 5.5L13 9.5" stroke="#76917b" stroke-width="1.1"></path>
-                        </svg>
-                        <span style="flex: 1; font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap">
-                          {{ f.name }}
-                        </span>
-                        <span style="font-size: 11px; color: var(--muted)">
-                          {{ ((f.size / 1024) / 1024).toFixed(1) }} MB
-                        </span>
-                        @if ((progress[i] !== undefined)) {
-<span style="font-size: 11px; min-width: 36px; text-align: right; font-family: monospace" [ngStyle]="{'color': ((progress[i] === -1) ? &quot;#cc4400&quot; : ((progress[i] === 100) ? &quot;#6aaa6a&quot; : &quot;#76917b&quot;))}">
-                            {{ ((progress[i] === -1) ? "greška" : ((progress[i] === 100) ? "✓" : (progress[i]) + "%")) }}
-                          </span>
-}
-                      </div>
-}
-                  </div>
-}
-                @if (((files.length > 0) && !isUploading)) {
-<div style="margin-bottom: 24px; padding: 18px; border-radius: 14px; background: rgba(255,255,255,0.45); border: 1px solid rgba(118, 145, 123, 0.2)">
-                    <label style="display: block; font-size: 15px; color: var(--text); margin-bottom: 8px">
-                      Poruka za domaćine
-                    </label>
-
-                    <div style="font-size: 12px; color: var(--muted); margin-bottom: 10px; font-style: italic">
-                      Opcionalno — možete ostaviti nekoliko riječi ♡
-                    </div>
-
-                    <textarea [value]="message" maxlength="300" [rows]="4" placeholder="Želimo vam sve najbolje..." (input)="message = $any($event.target).value" style="width: 100%; box-sizing: border-box; resize: vertical; padding: 13px 14px; border-radius: 12px; border: 1px solid var(--border); background: rgba(255,255,255,0.7); font-size: 15px; line-height: 1.5; font-family: inherit; outline: none" [ngStyle]="{'color': PALETTE.green}"></textarea>
-
-                    <div style="text-align: right; margin-top: 5px; font-size: 11px; color: var(--muted)">
-                      {{ message.length }}/300
-                    </div>
-                  </div>
-}
-                @if ((progressCount > 0)) {
-<div style="margin-bottom: 20px">
-                    <div style="display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 6px">
-                      <span style="letter-spacing: 0.05em">Učitavanje…</span>
-                      <span style="font-family: monospace">{{ totalProgress }}%</span>
-                    </div>
-                    <div style="height: 6px; border-radius: 99px; background: #dfe7db; overflow: hidden">
-                      <div style="height: 100%; border-radius: 99px; background: linear-gradient(90deg, #81977b, #496552); transition: width 0.15s ease" [ngStyle]="{'width': (totalProgress) + &quot;%&quot;}"></div>
-                    </div>
-                  </div>
-}
-
-                @if (uploadError) { <p role="alert" style="color:#9e3b24; margin-bottom:15px">{{uploadError}}</p> }
-                <div style="display: flex; justify-content: center">
-                  <button (click)="uploadAll()" [disabled]="(!files.length || isUploading)" [ngStyle]="btnStyle(&quot;primary&quot;, (!files.length || isUploading))">
-                    {{ (isUploading ? "Slanje… " + (totalProgress) + "%" : (uploadError ? "Pokušaj ponovno" : "Pošalji fotografije")) }}
-                  </button>
-                </div>
-              
-} @else {
-<div style="text-align: center; padding: 40px 0">
-                <svg width="52" height="52" viewBox="0 0 52 52" fill="none" style="margin-bottom: 16px">
-                  <circle cx="26" cy="26" r="24" stroke="#76917b" stroke-width="1.4" opacity="0.4"></circle>
-                  <path d="M15 26L22 33L37 18" stroke="#76917b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
-                </svg>
-                <div class="guest-heading" style="font-size: 28px; font-style: italic; margin-bottom: 10px">
-                  Hvala vam!
-                </div>
-                <p style="font-size: 15px; color: var(--text-soft); line-height: 1.8; margin-bottom: 32px; font-style: italic; max-width: 300px; margin: 0 auto 32px">
-                  Vaše fotografije uspješno su dodane u galeriju.
-                </p>
-                <div style="display: flex; flex-direction: column; gap: 12px; align-items: center">
-                  <button (click)="setView(&quot;gallery&quot;)" [ngStyle]="btnStyle(&quot;primary&quot;)">
-                    Otvori galeriju
-                  </button>
-                  <button (click)="resetUpload()" [ngStyle]="btnStyle(&quot;secondary&quot;)">
-                    Dodaj još fotografija
-                  </button>
-                </div>
-              </div>
-}
-          </div>
-}
-
-        
-        @if ((view === "gallery")) {
-<div class="guest-panel" style="padding-top: 40px">
-            <button (click)="setView(&quot;home&quot;)" [ngStyle]="backBtn()">
-              ← Natrag
-            </button>
-            <div style="text-align: center; margin-bottom: 28px">
-              <div style="font-size: 13px; letter-spacing: 0.3em; color: #76917b; text-transform: uppercase; margin-bottom: 10px">
-                Zajednički trenutci
-              </div>
-              <div class="guest-heading" style="font-size: 36px; font-style: italic">Galerija</div>
-              <div style="width: 40px; height: 1px; background: #76917b; margin: 14px auto"></div>
-              <div style="font-size: 13px; color: var(--muted)">
-                {{ (loadingGallery ? "Učitavanje…" : (photos.length) + " fotografija · kliknite za povećanje") }}
-              </div>
-            </div>
-
-            @if (galleryError) { <p role="alert" style="color:#9e3b24; padding: 28px">{{galleryError}}</p><button (click)="loadPhotos()" [ngStyle]="backBtn()">Pokušaj ponovno</button> } @else if (loadingGallery) {
-<div style="text-align: center; padding: 60px 0; color: #76917b; font-size: 14px; letter-spacing: 0.1em">
-                Učitavanje galerije…
-              </div>
-} @else {
-@if ((photos.length === 0)) {
-<div style="text-align: center; padding: 60px 0; color: var(--muted); font-size: 15px; font-style: italic">
+          } @else {
+            @if (photos.length === 0) {
+              <div
+                style="
+                  text-align: center;
+                  padding: 60px 0;
+                  color: var(--muted);
+                  font-size: 15px;
+                  font-style: italic;
+                "
+              >
                 Još nema fotografija — budite prvi koji će ih dodati!
               </div>
-} @else {
-<div class="guest-gallery" style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px">
+            } @else {
+              <div
+                class="guest-gallery"
+                style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px"
+              >
                 @for (photo of photos; track photo.id; let idx = $index) {
-<button type="button" class="guest-photo" (click)="lightbox = photo; setView(&quot;lightbox&quot;)" style="aspect-ratio: 1; overflow: hidden; border-radius: 10px; cursor: pointer">
-                    <img [src]="photo.url" loading="lazy" alt="Fotografija s događaja" style="width: 100%; height: 100%; object-fit: cover; transition: transform 0.3s" (mouseenter)="$any($event.target).style.transform = 'scale(1.06)'" (mouseleave)="$any($event.target).style.transform = 'scale(1)'">
+                  <button
+                    type="button"
+                    class="guest-photo"
+                    (click)="lightbox = photo; setView('lightbox')"
+                    style="aspect-ratio: 1; overflow: hidden; border-radius: 10px; cursor: pointer"
+                  >
+                    <img
+                      [src]="photo.url"
+                      loading="lazy"
+                      alt="Fotografija s događaja"
+                      style="
+                        width: 100%;
+                        height: 100%;
+                        object-fit: cover;
+                        transition: transform 0.3s;
+                      "
+                      (mouseenter)="$any($event.target).style.transform = 'scale(1.06)'"
+                      (mouseleave)="$any($event.target).style.transform = 'scale(1)'"
+                    />
                   </button>
-}
+                }
               </div>
-}
-}
+            }
+          }
 
-            <div style="display: flex; justify-content: center; margin-top: 28px">
-              <button (click)="setView(&quot;upload&quot;)" [ngStyle]="btnStyle(&quot;primary&quot;)">
-                Dodaj svoje fotografije
-              </button>
-            </div>
-          </div>
-}
-
-        
-        @if (((view === "lightbox") && lightbox)) {
-<div (click)="setView(&quot;gallery&quot;)" style="position: fixed; inset: 0; background: rgba(23,38,29,0.93); z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; cursor: pointer">
-            <button (click)="setView(&quot;gallery&quot;)" style="position: absolute; top: 20px; right: 20px; background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.15); color: rgba(255,255,255,0.7); border-radius: 99px; width: 40px; height: 40px; font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-family: inherit">
-              ✕
+          <div style="display: flex; justify-content: center; margin-top: 28px">
+            <button (click)="setView('upload')" [ngStyle]="btnStyle('primary')">
+              Dodaj svoje fotografije
             </button>
-            <img [src]="lightbox.url" alt="" style="max-width: 100%; max-height: 80vh; border-radius: 12px; box-shadow: 0 20px 80px rgba(0,0,0,0.6)" (click)="$event.stopPropagation()">
-            <div style="color: rgba(255,255,255,0.35); font-size: 11px; margin-top: 14px; letter-spacing: 0.2em; text-transform: uppercase">
-              {{ lightbox.key.split('/').pop() }}
-            </div>
           </div>
-}
-      </div>
+        </div>
+      }
+
+      @if (view === 'lightbox' && lightbox) {
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Pregled fotografije"
+          tabindex="-1"
+          (keydown.escape)="setView('gallery')"
+          (click)="$event.target === $event.currentTarget ? setView('gallery') : null"
+          style="
+            position: fixed;
+            inset: 0;
+            background: rgba(23, 38, 29, 0.93);
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            cursor: pointer;
+          "
+        >
+          <button
+            aria-label="Zatvori pregled fotografije"
+            (click)="setView('gallery')"
+            style="
+              position: absolute;
+              top: 20px;
+              right: 20px;
+              background: rgba(255, 255, 255, 0.1);
+              border: 1px solid rgba(255, 255, 255, 0.15);
+              color: rgba(255, 255, 255, 0.7);
+              border-radius: 99px;
+              width: 40px;
+              height: 40px;
+              font-size: 18px;
+              cursor: pointer;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              font-family: inherit;
+            "
+          >
+            ✕
+          </button>
+          <img
+            [src]="lightbox.url"
+            alt=""
+            style="
+              max-width: 100%;
+              max-height: 80vh;
+              border-radius: 12px;
+              box-shadow: 0 20px 80px rgba(0, 0, 0, 0.6);
+            "
+          />
+          <div
+            style="
+              color: rgba(255, 255, 255, 0.35);
+              font-size: 11px;
+              margin-top: 14px;
+              letter-spacing: 0.2em;
+              text-transform: uppercase;
+            "
+          >
+            {{ lightbox.key.split('/').pop() }}
+          </div>
+        </div>
+      }
     </div>
+  </div>
 }

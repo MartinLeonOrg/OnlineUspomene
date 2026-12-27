@@ -128,3 +128,24 @@ WHERE upload_state='uploading' ORDER BY created_at;
 ## 6. Sljedeća faza
 
 Privatni R2 bucket i autorizirani pristup fotografijama (uključujući admin preview), ograničenje zahtjeva za javni demo, potpuna autentifikacija, thumbnailovi, automatsko čišćenje upload rezervacija i eksplicitna politika fizičkog brisanja/backup. Sve postojeće fotografije i linkovi su namjerno sačuvani u ovom paketu.
+
+## Kvaliteta koda (ESLint i Prettier)
+
+Za aktivni Angular frontend i Cloudflare Worker koristi Node.js 24. Instaliraj zaključane razvojne ovisnosti iz korijena repozitorija:
+
+```bash
+npm --prefix frontend ci
+npm --prefix backend ci
+```
+
+Sada su dostupne zajedničke naredbe iz korijena projekta:
+
+| Naredba | Namjena |
+| --- | --- |
+| `npm run lint` | ESLint: TypeScript, Angular predlošci, Worker JavaScript i JS testovi; upozorenja ruše provjeru. |
+| `npm run lint:fix` | Automatski ispravlja pravila koja imaju siguran ESLint autofix. |
+| `npm run format` | Prettier formatira izvorni kod i JSON/JSONC konfiguracije. |
+| `npm run format:check` | Provjerava format bez mijenjanja datoteka. |
+| `npm run check` | Lint, provjera formata, produkcijski Angular build i backend upload integracijski testovi. |
+
+Pravila su u `frontend/eslint.config.mjs`, `backend/eslint.config.mjs` i zajedničkom `.prettierrc.json`. ESLint 9 je odabran zbog kompatibilnosti s Angular ESLint 20. Generirane datoteke, SQL migracije, Python smoke test i arhivirani `frontend-react` nisu u ESLint/Prettier opsegu. Browser smoke test ostaje odvojena provjera nakon builda (vidi korak 1).
