@@ -1,39 +1,130 @@
-# Online Uspomene
+# Online Uspomene — Angular + zaštićeni upload (v2)
 
-LINK: https://onlineuspomene.netlify.app/
+Ovaj paket nastavlja prethodnu Angular migraciju. Zadržava dizajn, postojeći Worker, D1 bazu, R2 bucket i Netlify URL. Mijenja samo aplikacijsku logiku, dodaje SQL migraciju i testove.
 
-Online Uspomene je web aplikacija za dijeljenje fotografija s događaja, prvenstveno vjenčanja.
+**Ništa iz ovog paketa nije automatski deployano. Ne zamjenjuj backend na produkciji prije migracije i plana prelaska frontenda.**
 
-Gosti mogu otvoriti javnu stranicu događaja, dodavati fotografije sa svojih uređaja i pregledavati zajedničku galeriju bez potrebe za instalacijom aplikacije ili kreiranjem korisničkog računa.
+## Što je novo
 
-Projekt je podijeljen na dva glavna dijela:
+- Najviše 10 fotografija u jednoj grupi (`X-Upload-Batch`), najviše 25 MiB po fotografiji, 5 GiB prostora po događaju. Ograničenja su na Angularu i Workeru; moguće je legitimno pokrenuti više grupa po događaju.
+- JPG, PNG i WEBP: provjera MIME tipa i početnih bajtova na serveru. HEIC/HEIF se na frontendu konvertira u JPEG (provjerava se i veličina rezultata). Nema potpune provjere/decodiranja slike ili skeniranja zlonamjernog sadržaja.
+- Upload ide u jednom zahtjevu `POST /events/:slug/upload` kroz Worker i njegov postojeći R2 binding `PHOTOS`. Sadržaj se streama u R2, bez skupljanja cijele datoteke u memoriji Workera.
+- D1 atomskom naredbom rezervira prostor prije R2 pohrane; konkurentni uploadi ne mogu prekoračiti kvotu. Tek spremni zapisi se prikazuju u galeriji.
+- ID uploada ostaje isti kod ponovnog slanja iste fotografije radi sprječavanja duplikata nakon izgubljenog odgovora.
+- Novi događaji: rok galerije 30 ili 90 dana od datuma događaja, odnosno od kreiranja ako datum nije zadan (UTC).
+- Postojeći događaji, uključujući demo, migriraju s rokom **0 (bez automatskog isteka)**. Admin ih može kasnije podesiti.
+- Neaktivni i istekli događaji ne mogu primati upload niti vraćati galeriju kroz API. Fotografije se ne brišu automatski.
+- Fotografije označene rejected ne prikazuju se gostima.
+- Stari presign i POST photos endpointi vraćaju 410. Stari React i Angular v1 ih koriste te više neće moći uploadati nakon deploya Worker v2.
+- Postojeći javni R2 URL-ovi nisu promijenjeni. Ograničenja galerije vrijede na API-ju, ali javne URL-ove treba zaštititi u zasebnoj fazi. Nije uveden puni login, per-IP rate limit, thumbnailovi, automatsko fizičko brisanje ili R2 lifecycle pravila.
 
-- `frontend` — React aplikacija koju koriste gosti i kasnije administratori
-- `backend` — Cloudflare Worker API koji obrađuje zahtjeve frontenda i komunicira s Cloudflare servisima
+## 1. Lokalna provjera (bez produkcije)
 
----
+Potrebno: Node 22.13+ ili 24. Raspakiraj ZIP kao novi direktorij, sačuvaj prethodnu verziju.
 
-## Struktura projekta
-
-```text
-OnlineUspomene/
-├── frontend/
-│   ├── src/
-│   ├── public/
-│   ├── index.html
-│   ├── package.json
-│   ├── package-lock.json
-│   ├── vite.config.js
-│   ├── eslint.config.js
-│   └── wrangler.jsonc
-│
-├── backend/
-│   ├── src/
-│   │   └── index.js
-│   ├── package.json
-│   ├── package-lock.json
-│   └── wrangler.jsonc
-│
-├── .gitignore
-└── README.md
+```bash
+cd OnlineUspomene-angular-secure/backend
+npm ci
+npm run test:upload
 ```
+
+Test koristi lokalni Miniflare/Workerd s izoliranom D1 bazom i R2 bucketom (ne produkcijom). Testna shema modelira stvarnu strukturu iz korisnikovih PRAGMA rezultata. Pokreće se 15 provjera: stvarni R2 upload, D1 zapis, mogućnost ponovnog zahtjeva bez duplikata, blokada nedopuštenih formata, veličina, kvota, grupa, istek, stari endpointi i admin.
+
+Zatim:
+
+```bash
+cd ../frontend
+npm ci
+npm run build
+npm start -- --port 5173
+```
+
+Angular build i browser smoke test su prošli. **Nova Angular verzija prije deploya Workera v2 neće uspjeti uploadati na stari Worker**, jer stari Worker nema novu upload rutu. To je očekivano. API URL je sačuvan u `frontend/src/environments/environment.ts`.
+
+Opcionalni browser smoke:
+```bash
+# frontend, poslije builda
+python3 -m pip install playwright
+python3 -m playwright install chromium
+python3 tests/smoke.py
+```
+
+Smoke presreće API zahtjeve i ne piše na produkciju. Stvarna HEIC konverzija nije testirana HEIC datotekom.
+
+## 2. Provjera stvarne D1 baze prije SQL migracije
+
+U Cloudflare Console odaberi `online-uspomene-db` i izvrši:
+
+```sql
+PRAGMA table_info(events);
+PRAGMA table_info(photos);
+
+SELECT e.id, e.slug,
+  COUNT(p.id) AS photo_count,
+  COALESCE(SUM(p.file_size),0) AS bytes,
+  SUM(CASE WHEN p.id IS NOT NULL AND (p.file_size IS NULL OR p.file_size <= 0) THEN 1 ELSE 0 END) AS unknown_sizes
+FROM events e
+LEFT JOIN photos p ON p.event_id=e.id
+GROUP BY e.id, e.slug
+ORDER BY e.id;
+```
+
+Ako postoji `unknown_sizes > 0`, provjeri stvarnu veličinu tih objekata na R2 i ispravi netočne zapise prije novog uploada za te događaje; nemoj upisivati izmišljene veličine. Worker blokira upload u takav događaj dok se podatak ne popravi.
+
+Ako stupci `storage_limit_bytes`, `retention_days`, `upload_state`, `upload_id` ili `upload_batch_id` već postoje, ne izvršavaj cijelu migraciju opet. Prvo provjeri koja je verzija stvarno primijenjena.
+
+Prije izmjene izvedi `/bookmark` u D1 konzoli, sačuvaj bookmark ID, te izvezi/napravi sigurnosnu kopiju postojeće baze. Bookmark nije sigurnosna kopija R2 objekata.
+
+## 3. Jednokratna SQL migracija (na postojećoj bazi)
+
+Datoteka: `backend/migrations/0002_upload_safety.sql`.
+
+Izvrši sadržaj te datoteke iz D1 SQL konzole u pravoj bazi, **samo jednom** i nakon verifikacije koraka 2. Možeš koristiti i Wrangler iz direktorija backend nakon prijave i provjere računa:
+
+```bash
+npx wrangler d1 execute online-uspomene-db --remote --file=./migrations/0002_upload_safety.sql
+```
+
+Nemoj automatski pokretati sve SQL migracije iz starog repozitorija. Povijesna `0001_initial_schema.sql` ne opisuje potpuno stvarnu produkcijsku shemu (stari upload_token i nedostatak pomoćnih tablica). Ona je sačuvana, ne izvršava se ponovno. Za lokalne testove koristi se `tests/live-schema-fixture.sql`, ne produkcijski podaci.
+
+Provjeri:
+
+```sql
+SELECT id, slug, storage_limit_bytes, retention_days FROM events;
+SELECT id, event_id, file_size, upload_state FROM photos ORDER BY id DESC LIMIT 10;
+```
+
+Postojeći događaji: 5368709120 bytes (5 GiB), retention_days=0. Postojeće fotografije: upload_state='ready'. Ne briše se niti jedna postojeća fotografija ili događaj.
+
+## 4. Koordinirani deployment
+
+**Važno:** koordiniraj frontend i Worker v2. SQL migracija može prethoditi deployu, ali nakon deploya Workera v2 stari React/Angular v1 upload ne radi. Ako imaš aktivno vjenčanje ili događaj, odaberi termin održavanja kada se ne očekuje upload. Idealno prvo koristi staging Worker s odvojenim D1/R2 bindingovima, a ne kopiju konfiguracije koja piše na stvarne resurse.
+
+Kad je baza pripremljena i odabran termin:
+1. U `backend/wrangler.jsonc` provjeri da name, D1 i R2 odgovaraju postojećem Workeru.
+2. U Cloudflareu provjeri da postoje Worker secret `ADMIN_API_KEY` i varijabla `BUCKET_PUBLIC_URL`; ne objavljuj ključ u frontendu.
+3. Iz direktorija backend: `npm ci`, `npx wrangler deploy`. **Ovo deploya na stvarni Worker; ne pokretati prije pripreme baze i koordinacije.**
+4. Pokreni novi Angular lokalno na portu 5173 i provjeri demo pomoću testne slike, zatim objavi Angular frontend na Netlifyju (base `frontend`, build `npm run build`, publish `dist/online-uspomene/browser`). Stara stranica više neće moći uploadati dok frontend v2 ne bude objavljen.
+5. Testiraj JPG/PNG, galeriju, odbijanje neispravnog tipa, aktivaciju/deaktivaciju, expiry i admin.
+
+Pri rollbacku prvo uskladi stari frontend/stari Worker kao par; **novi SQL stupci ne moraju se brisati**. Ne vraćaj cijelu bazu na bookmark ako su u međuvremenu nastali novi važni zapisi. Restore baze ne vraća R2 objekte.
+
+## 5. Provjera rezultata i eventualno zaglavljeni upload
+
+```sql
+SELECT p.id, e.slug, p.r2_key, p.file_size, p.upload_state, p.status
+FROM photos p JOIN events e ON p.event_id=e.id
+WHERE e.slug='demo'
+ORDER BY p.id DESC LIMIT 20;
+```
+
+Ako proces prekine mreža ili Worker prije finalizacije/čišćenja, rezervacija može ostati u upload_state='uploading'. To namjerno zadržava kvotu i ne prikazuje fotografiju. Nemoj naslijepo brisati zapis. Administrator treba provjeriti je li upload još u tijeku, postoji li R2 objekt, i ručno uskladiti zapis/objekt; automatski recovery/cleanup je zaseban idući korak.
+
+```sql
+SELECT id,event_id,r2_key,file_size,created_at FROM photos
+WHERE upload_state='uploading' ORDER BY created_at;
+```
+
+## 6. Sljedeća faza
+
+Privatni R2 bucket i autorizirani pristup fotografijama (uključujući admin preview), ograničenje zahtjeva za javni demo, potpuna autentifikacija, thumbnailovi, automatsko čišćenje upload rezervacija i eksplicitna politika fizičkog brisanja/backup. Sve postojeće fotografije i linkovi su namjerno sačuvani u ovom paketu.

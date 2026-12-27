@@ -1,0 +1,45 @@
+<section class="panel">
+      <form class="search-row" (submit)="submit($event)">
+        <input placeholder="Ime gosta" [value]="name" (input)="name = $any($event.target).value">
+        <input placeholder="Email (opcionalno)" [value]="email" (input)="email = $any($event.target).value">
+        <input placeholder="Telefon (opcionalno)" [value]="phone" (input)="phone = $any($event.target).value">
+        <button class="new-event-button" type="submit">
+          + Dodaj gosta
+        </button>
+      </form>
+
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Ime</th>
+              <th>Email</th>
+              <th>Telefon</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @if ((guests.length === 0)) {
+<tr>
+                <td [attr.colspan]="4" class="empty-state">
+                  Nema još gostiju na listi.
+                </td>
+              </tr>
+} @else {
+@for (guest of guests; track guest.id) {
+<tr>
+                  <td>{{ guest.name }}</td>
+                  <td>{{ (guest.email || "—") }}</td>
+                  <td>{{ (guest.phone || "—") }}</td>
+                  <td>
+                    <button class="more-button danger" (click)="onDelete(guest.id)">
+                      Ukloni
+                    </button>
+                  </td>
+                </tr>
+}
+}
+          </tbody>
+        </table>
+      </div>
+    </section>
