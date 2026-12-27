@@ -12,6 +12,7 @@ export class HomeComponent {
   contactMessage = '';
   contact(event: Event): void {
     event.preventDefault();
-    this.contactMessage = 'Kontakt forma još nije povezana s backendom. Molimo javite se putem navedene e-mail adrese.';
+    this.contactMessage =
+      'Kontakt forma još nije povezana s backendom. Molimo javite se putem navedene e-mail adrese.';
   }
 }

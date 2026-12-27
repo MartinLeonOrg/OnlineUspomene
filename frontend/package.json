@@ -6,26 +6,36 @@
     "start": "ng serve",
     "dev": "ng serve",
     "build": "ng build",
-    "watch": "ng build --watch --configuration development"
+    "watch": "ng build --watch --configuration development",
+    "lint": "eslint \"src/**/*.ts\" \"src/app/**/*.html\" eslint.config.mjs --max-warnings 0",
+    "lint:fix": "eslint \"src/**/*.ts\" \"src/app/**/*.html\" eslint.config.mjs --max-warnings 0 --fix",
+    "format": "prettier --write \"src/**/*.{ts,html,scss}\" angular.json \"tsconfig*.json\" package.json eslint.config.mjs",
+    "format:check": "prettier --check \"src/**/*.{ts,html,scss}\" angular.json \"tsconfig*.json\" package.json eslint.config.mjs"
   },
   "dependencies": {
     "@angular/common": "^20.3.0",
+    "@angular/compiler": "^20.3.0",
     "@angular/core": "^20.3.0",
     "@angular/forms": "^20.3.0",
     "@angular/platform-browser": "^20.3.0",
     "@angular/router": "^20.3.0",
-    "@angular/compiler": "^20.3.0",
+    "heic2any": "^0.0.4",
+    "qrcode": "^1.5.4",
     "rxjs": "~7.8.2",
     "tslib": "^2.8.1",
-    "zone.js": "~0.15.1",
-    "heic2any": "^0.0.4",
-    "qrcode": "^1.5.4"
+    "zone.js": "~0.15.1"
   },
   "devDependencies": {
     "@angular/build": "^20.3.0",
     "@angular/cli": "^20.3.0",
     "@angular/compiler-cli": "^20.3.0",
+    "@eslint/js": "9.39.5",
     "@types/qrcode": "^1.5.5",
-    "typescript": "~5.9.3"
+    "angular-eslint": "20.7.0",
+    "eslint": "9.39.5",
+    "eslint-config-prettier": "10.2.0",
+    "prettier": "3.10.3",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "8.77.0"
   }
 }

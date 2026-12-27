@@ -1,152 +1,310 @@
 import { Component, OnDestroy, inject } from '@angular/core';
 import { NgStyle } from '@angular/common';
 import { ApiService, guestEventUrl } from '../../core/api.service';
-import { DashboardStats, EventPayload, EventSummary, Guest, GuestPayload, Photo, RecentPhoto } from '../../core/models';
-import { StatCardComponent, EventsTableComponent, GuestsPanelComponent, PhotoFoldersComponent, NewEventModalComponent, EditEventModalComponent, QrCardComponent, QrModalComponent } from './admin-widgets';
+import {
+  DashboardStats,
+  EventPayload,
+  EventSummary,
+  Guest,
+  GuestPayload,
+  Photo,
+  RecentPhoto,
+} from '../../core/models';
+import {
+  StatCardComponent,
+  EventsTableComponent,
+  GuestsPanelComponent,
+  PhotoFoldersComponent,
+  NewEventModalComponent,
+  EditEventModalComponent,
+  QrCardComponent,
+  QrModalComponent,
+} from './admin-widgets';
 
-type AdminPage = 'dashboard'|'events'|'photos'|'guests'|'qr';
-const emptyStats=():DashboardStats=>({totalEvents:0,activeEvents:0,totalPhotos:0,pendingPhotos:0,approvedPhotos:0,rejectedPhotos:0,storage:{usedGB:0,totalGB:100}});
+type AdminPage = 'dashboard' | 'events' | 'photos' | 'guests' | 'qr';
+const emptyStats = (): DashboardStats => ({
+  totalEvents: 0,
+  activeEvents: 0,
+  totalPhotos: 0,
+  pendingPhotos: 0,
+  approvedPhotos: 0,
+  rejectedPhotos: 0,
+  storage: { usedGB: 0, totalGB: 100 },
+});
 
 @Component({
-  selector:'app-admin',
-  standalone:true,
-  imports:[NgStyle,StatCardComponent,EventsTableComponent,GuestsPanelComponent,PhotoFoldersComponent,NewEventModalComponent,EditEventModalComponent,QrCardComponent,QrModalComponent],
-  templateUrl:'./admin.component.html',
-  styleUrl:'./admin.component.scss',
+  selector: 'app-admin',
+  standalone: true,
+  imports: [
+    NgStyle,
+    StatCardComponent,
+    EventsTableComponent,
+    GuestsPanelComponent,
+    PhotoFoldersComponent,
+    NewEventModalComponent,
+    EditEventModalComponent,
+    QrCardComponent,
+    QrModalComponent,
+  ],
+  templateUrl: './admin.component.html',
+  styleUrl: './admin.component.scss',
 })
 export class AdminComponent implements OnDestroy {
-  private readonly api=inject(ApiService);
-  readonly Math=Math;
-  authenticated=false;
-  adminKey='';
-  authenticating=false;
-  authError='';
-  stats=emptyStats();
-  events:EventSummary[]=[];
-  recentPhotos:RecentPhoto[]=[];
-  allPhotos:Photo[]=[];
-  guests:Guest[]=[];
-  loading=false;
-  busy=false;
-  error='';
-  activePage:AdminPage='dashboard';
-  selectedEvent:EventSummary|null=null;
-  showQR=false;
-  showNewEvent=false;
-  editingEvent:EventSummary|null=null;
-  search='';
-  statusFilter='all';
-  guestEventId='';
-  private guestRequest=0;
-  private generation=0;
+  private readonly api = inject(ApiService);
+  readonly Math = Math;
+  authenticated = false;
+  adminKey = '';
+  authenticating = false;
+  authError = '';
+  stats = emptyStats();
+  events: EventSummary[] = [];
+  recentPhotos: RecentPhoto[] = [];
+  allPhotos: Photo[] = [];
+  guests: Guest[] = [];
+  loading = false;
+  busy = false;
+  error = '';
+  activePage: AdminPage = 'dashboard';
+  selectedEvent: EventSummary | null = null;
+  showQR = false;
+  showNewEvent = false;
+  editingEvent: EventSummary | null = null;
+  search = '';
+  statusFilter = 'all';
+  guestEventId = '';
+  private guestRequest = 0;
+  private generation = 0;
 
-  get filteredEvents(){
-    const search=this.search.toLowerCase();
-    return this.events.filter(event=>(event.name.toLowerCase().includes(search)||event.slug.toLowerCase().includes(search)) &&
-      (this.statusFilter==='all'||(this.statusFilter==='active'&&event.isActive)||(this.statusFilter==='inactive'&&!event.isActive)));
+  get filteredEvents() {
+    const search = this.search.toLowerCase();
+    return this.events.filter(
+      (event) =>
+        (event.name.toLowerCase().includes(search) || event.slug.toLowerCase().includes(search)) &&
+        (this.statusFilter === 'all' ||
+          (this.statusFilter === 'active' && event.isActive) ||
+          (this.statusFilter === 'inactive' && !event.isActive))
+    );
   }
-  get guestLink(){return this.selectedEvent?guestEventUrl(this.selectedEvent.slug):'';}
-  get totalGuests(){return this.events.reduce((sum,e)=>sum+(e.guestCount||0),0);}
-  get pageTitle(){return {dashboard:'Dashboard',events:'Događaji',photos:'Fotografije',guests:'Gosti',qr:'QR kodovi'}[this.activePage];}
+  get guestLink() {
+    return this.selectedEvent ? guestEventUrl(this.selectedEvent.slug) : '';
+  }
+  get totalGuests() {
+    return this.events.reduce((sum, e) => sum + (e.guestCount || 0), 0);
+  }
+  get pageTitle() {
+    return {
+      dashboard: 'Dashboard',
+      events: 'Događaji',
+      photos: 'Fotografije',
+      guests: 'Gosti',
+      qr: 'QR kodovi',
+    }[this.activePage];
+  }
 
-  async login(event:Event){
+  async login(event: Event) {
     event.preventDefault();
-    if(!this.adminKey.trim() || this.authenticating)return;
-    const gen=++this.generation;
-    this.authenticating=true;this.authError='';
-    this.api.setAdminKey(this.adminKey.trim());this.adminKey='';
-    try{
-      const dashboard=await this.api.dashboard();
-      if(gen!==this.generation)return;
-      this.stats=dashboard.stats||emptyStats();this.recentPhotos=dashboard.recentPhotos||[];
-      this.authenticated=true;this.loading=true;
-      try{this.events=await this.api.events();}catch(e){this.error=this.getError(e);}
-      finally{this.loading=false;}
-    }catch(e){if(gen===this.generation){this.api.clearAdminKey();this.authError=this.getError(e);}}
-    finally{if(gen===this.generation)this.authenticating=false;}
+    if (!this.adminKey.trim() || this.authenticating) return;
+    const gen = ++this.generation;
+    this.authenticating = true;
+    this.authError = '';
+    this.api.setAdminKey(this.adminKey.trim());
+    this.adminKey = '';
+    try {
+      const dashboard = await this.api.dashboard();
+      if (gen !== this.generation) return;
+      this.stats = dashboard.stats || emptyStats();
+      this.recentPhotos = dashboard.recentPhotos || [];
+      this.authenticated = true;
+      this.loading = true;
+      try {
+        this.events = await this.api.events();
+      } catch (e) {
+        this.error = this.getError(e);
+      } finally {
+        this.loading = false;
+      }
+    } catch (e) {
+      if (gen === this.generation) {
+        this.api.clearAdminKey();
+        this.authError = this.getError(e);
+      }
+    } finally {
+      if (gen === this.generation) this.authenticating = false;
+    }
   }
-  logout(){
-    this.generation++;this.guestRequest++;
-    this.api.clearAdminKey();this.adminKey='';this.authenticated=false;this.authenticating=false;
-    this.stats=emptyStats();this.events=[];this.recentPhotos=[];this.allPhotos=[];this.guests=[];
-    this.showQR=false;this.selectedEvent=null;this.showNewEvent=false;this.editingEvent=null;
-    this.error='';this.authError='';this.loading=false;this.busy=false;this.activePage='dashboard';this.guestEventId='';
+  logout() {
+    this.generation++;
+    this.guestRequest++;
+    this.api.clearAdminKey();
+    this.adminKey = '';
+    this.authenticated = false;
+    this.authenticating = false;
+    this.stats = emptyStats();
+    this.events = [];
+    this.recentPhotos = [];
+    this.allPhotos = [];
+    this.guests = [];
+    this.showQR = false;
+    this.selectedEvent = null;
+    this.showNewEvent = false;
+    this.editingEvent = null;
+    this.error = '';
+    this.authError = '';
+    this.loading = false;
+    this.busy = false;
+    this.activePage = 'dashboard';
+    this.guestEventId = '';
   }
-  ngOnDestroy(){this.logout();}
-  private getError(e:unknown){return e instanceof Error?e.message:'Dogodila se greška.';}
+  ngOnDestroy() {
+    this.logout();
+  }
+  private getError(e: unknown) {
+    return e instanceof Error ? e.message : 'Dogodila se greška.';
+  }
 
-  private async loadDashboard(){
-    const gen=this.generation;this.loading=true;
-    try{
-      const [dashboard,events]=await Promise.all([this.api.dashboard(),this.api.events()]);
-      if(gen!==this.generation)return;
-      this.stats=dashboard.stats||emptyStats();this.events=events||[];this.recentPhotos=dashboard.recentPhotos||[];
-      if(this.selectedEvent)this.selectedEvent=this.events.find(e=>e.id===this.selectedEvent?.id)||null;
-    }catch(e){if(gen===this.generation)this.error=this.getError(e);}
-    finally{if(gen===this.generation)this.loading=false;}
+  private async loadDashboard() {
+    const gen = this.generation;
+    this.loading = true;
+    try {
+      const [dashboard, events] = await Promise.all([this.api.dashboard(), this.api.events()]);
+      if (gen !== this.generation) return;
+      this.stats = dashboard.stats || emptyStats();
+      this.events = events || [];
+      this.recentPhotos = dashboard.recentPhotos || [];
+      if (this.selectedEvent)
+        this.selectedEvent = this.events.find((e) => e.id === this.selectedEvent?.id) || null;
+    } catch (e) {
+      if (gen === this.generation) this.error = this.getError(e);
+    } finally {
+      if (gen === this.generation) this.loading = false;
+    }
   }
 
-  private async loadPhotos(){
-    const gen=this.generation;
-    try{const data=await this.api.allPhotos();if(gen===this.generation)this.allPhotos=data||[];}
-    catch(e){if(gen===this.generation)this.error=this.getError(e);}
+  private async loadPhotos() {
+    const gen = this.generation;
+    try {
+      const data = await this.api.allPhotos();
+      if (gen === this.generation) this.allPhotos = data || [];
+    } catch (e) {
+      if (gen === this.generation) this.error = this.getError(e);
+    }
   }
 
-  private async loadGuests(){
-    const id=this.guestEventId, version=++this.guestRequest;
-    if(!id){this.guests=[];return;}
-    try {const data=await this.api.guests(Number(id));if(version===this.guestRequest)this.guests=data||[];}
-    catch(e){if(version===this.guestRequest)this.error=this.getError(e);}
+  private async loadGuests() {
+    const id = this.guestEventId,
+      version = ++this.guestRequest;
+    if (!id) {
+      this.guests = [];
+      return;
+    }
+    try {
+      const data = await this.api.guests(Number(id));
+      if (version === this.guestRequest) this.guests = data || [];
+    } catch (e) {
+      if (version === this.guestRequest) this.error = this.getError(e);
+    }
   }
 
-  setActivePage(page:AdminPage){
-    this.activePage=page;this.error='';
-    if(page==='photos')void this.loadPhotos();
-    if(page==='guests')void this.loadGuests();
+  setActivePage(page: AdminPage) {
+    this.activePage = page;
+    this.error = '';
+    if (page === 'photos') void this.loadPhotos();
+    if (page === 'guests') void this.loadGuests();
   }
-  setGuestEventId(id:string){this.guestEventId=id;this.guests=[];this.error='';void this.loadGuests();}
-  setShowNewEvent(value:boolean){this.showNewEvent=value;}
-  setEditingEvent(event:EventSummary|null){this.editingEvent=event;}
-  setShowQR(value:boolean){this.showQR=value;}
+  setGuestEventId(id: string) {
+    this.guestEventId = id;
+    this.guests = [];
+    this.error = '';
+    void this.loadGuests();
+  }
+  setShowNewEvent(value: boolean) {
+    this.showNewEvent = value;
+  }
+  setEditingEvent(event: EventSummary | null) {
+    this.editingEvent = event;
+  }
+  setShowQR(value: boolean) {
+    this.showQR = value;
+  }
 
-  private async action(operation:()=>Promise<void>){
-    if(this.busy)return;
-    const gen=this.generation;this.busy=true;this.error='';
-    try{await operation();}catch(e){if(gen===this.generation)this.error=this.getError(e);}
-    finally{if(gen===this.generation)this.busy=false;}
+  private async action(operation: () => Promise<void>) {
+    if (this.busy) return;
+    const gen = this.generation;
+    this.busy = true;
+    this.error = '';
+    try {
+      await operation();
+    } catch (e) {
+      if (gen === this.generation) this.error = this.getError(e);
+    } finally {
+      if (gen === this.generation) this.busy = false;
+    }
   }
-  handleCreateEvent(payload:EventPayload){return this.action(async()=>{await this.api.createEvent(payload);this.showNewEvent=false;await this.loadDashboard();});}
-  handleUpdateEvent(value:{id:number;payload:EventPayload}){return this.action(async()=>{await this.api.updateEvent(value.id,value.payload);this.editingEvent=null;await this.loadDashboard();});}
-  handleDeleteEvent(event:EventSummary){
-    if(!confirm('Obrisati "'+event.name+'" i sve njegove fotografije?'))return;
-    return this.action(async()=>{await this.api.deleteEvent(event.id);await this.loadDashboard();});
-  }
-  handleToggleActive(event:EventSummary|null){
-    if(!event)return;
-    return this.action(async()=>{
-      const updated=await this.api.toggleEvent(event.id,!event.isActive);
-      if(this.selectedEvent?.id===event.id)this.selectedEvent={...this.selectedEvent,isActive:updated.isActive};
+  handleCreateEvent(payload: EventPayload) {
+    return this.action(async () => {
+      await this.api.createEvent(payload);
+      this.showNewEvent = false;
       await this.loadDashboard();
     });
   }
-  handleRegenerateSlug(event:EventSummary|null){
-    if(!event)return;
-    return this.action(async()=>{
-      const updated=await this.api.regenerate(event.id);
-      if(this.selectedEvent?.id===event.id)this.selectedEvent={...this.selectedEvent,slug:updated.slug,isActive:updated.isActive};
+  handleUpdateEvent(value: { id: number; payload: EventPayload }) {
+    return this.action(async () => {
+      await this.api.updateEvent(value.id, value.payload);
+      this.editingEvent = null;
       await this.loadDashboard();
     });
   }
-  handleDeletePhoto(id:number){
-    if(!confirm('Trajno obrisati fotografiju?'))return;
-    return this.action(async()=>{await this.api.deletePhoto(id);this.allPhotos=this.allPhotos.filter(p=>p.id!==id);await this.loadDashboard();});
+  handleDeleteEvent(event: EventSummary) {
+    if (!confirm('Obrisati "' + event.name + '" i sve njegove fotografije?')) return;
+    return this.action(async () => {
+      await this.api.deleteEvent(event.id);
+      await this.loadDashboard();
+    });
   }
-  handleAddGuest(payload:GuestPayload){
-    if(!this.guestEventId)return;
-    return this.action(async()=>{await this.api.addGuest(Number(this.guestEventId),payload);await this.loadGuests();await this.loadDashboard();});
+  handleToggleActive(event: EventSummary | null) {
+    if (!event) return;
+    return this.action(async () => {
+      const updated = await this.api.toggleEvent(event.id, !event.isActive);
+      if (this.selectedEvent?.id === event.id)
+        this.selectedEvent = { ...this.selectedEvent, isActive: updated.isActive };
+      await this.loadDashboard();
+    });
   }
-  handleDeleteGuest(id:number){
-    if(!confirm('Ukloniti gosta s popisa?'))return;
-    return this.action(async()=>{await this.api.deleteGuest(id);await this.loadGuests();await this.loadDashboard();});
+  handleRegenerateSlug(event: EventSummary | null) {
+    if (!event) return;
+    return this.action(async () => {
+      const updated = await this.api.regenerate(event.id);
+      if (this.selectedEvent?.id === event.id)
+        this.selectedEvent = {
+          ...this.selectedEvent,
+          slug: updated.slug,
+          isActive: updated.isActive,
+        };
+      await this.loadDashboard();
+    });
+  }
+  handleDeletePhoto(id: number) {
+    if (!confirm('Trajno obrisati fotografiju?')) return;
+    return this.action(async () => {
+      await this.api.deletePhoto(id);
+      this.allPhotos = this.allPhotos.filter((p) => p.id !== id);
+      await this.loadDashboard();
+    });
+  }
+  handleAddGuest(payload: GuestPayload) {
+    if (!this.guestEventId) return;
+    return this.action(async () => {
+      await this.api.addGuest(Number(this.guestEventId), payload);
+      await this.loadGuests();
+      await this.loadDashboard();
+    });
+  }
+  handleDeleteGuest(id: number) {
+    if (!confirm('Ukloniti gosta s popisa?')) return;
+    return this.action(async () => {
+      await this.api.deleteGuest(id);
+      await this.loadGuests();
+      await this.loadDashboard();
+    });
   }
 }

@@ -6,13 +6,22 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test:upload": "node tests/upload.test.mjs"
+    "test:upload": "node tests/upload.test.mjs",
+    "lint": "eslint \"src/**/*.js\" \"tests/**/*.mjs\" eslint.config.mjs --max-warnings 0",
+    "lint:fix": "eslint \"src/**/*.js\" \"tests/**/*.mjs\" eslint.config.mjs --max-warnings 0 --fix",
+    "format": "prettier --write \"src/**/*.js\" \"tests/**/*.mjs\" package.json wrangler.jsonc eslint.config.mjs",
+    "format:check": "prettier --check \"src/**/*.js\" \"tests/**/*.mjs\" package.json wrangler.jsonc eslint.config.mjs"
   },
   "dependencies": {
     "aws4fetch": "^1.0.20"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260829.1",
+    "@eslint/js": "9.39.5",
+    "eslint": "9.39.5",
+    "eslint-config-prettier": "10.2.0",
+    "globals": "16.5.0",
+    "prettier": "3.10.3",
     "wrangler": "^4.125.0"
   }
 }
