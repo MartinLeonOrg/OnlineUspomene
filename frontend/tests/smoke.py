@@ -127,13 +127,23 @@ with sync_playwright() as p:
     page.get_by_role('button',name='Snimi glasovnu poruku').click()
     page.get_by_role('button',name='Započni snimanje').click()
     expect(page.get_by_role('status').filter(has_text='Snimanje')).to_be_visible()
+    page.wait_for_function("document.querySelector('meter')?.value > 0")
     page.wait_for_timeout(1200)
     page.get_by_role('button',name='Zaustavi snimanje').click()
     expect(page.locator('audio')).to_be_visible()
     assert page.locator('audio').get_attribute('src').startswith('blob:')
+    # A visible player is not enough: verify the recorded file can actually
+    # play and that playback advances before sending any bytes.
+    page.wait_for_function("document.querySelector('audio')?.readyState >= 2")
+    page.locator('audio').evaluate("audio => audio.play()")
+    page.wait_for_function("document.querySelector('audio')?.currentTime > 0.1")
+    page.locator('audio').evaluate("audio => audio.pause()")
     with page.expect_request(lambda r:r.method=='POST' and r.url.endswith('/media/upload')) as voice_request:
         page.get_by_role('button',name='Pošalji glasovnu poruku').click()
     assert voice_request.value.headers['content-type'].startswith('audio/')
+    assert len(voice_request.value.post_data_buffer or b'') > 100
+    if os.environ.get('VOICE_TEST_OUTPUT'):
+        Path(os.environ['VOICE_TEST_OUTPUT']).write_bytes(voice_request.value.post_data_buffer)
     expect(page.get_by_text('Vaše uspomene uspješno su dodane',exact=False)).to_be_visible()
     photos.extend([
         dict(photos[0],id=3,key='events/1/videos/test.mp4',url='https://mock-r2.test/video.mp4',mediaType='video'),

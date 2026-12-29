@@ -14,6 +14,40 @@ import {
 import { environment } from '../../../environments/environment';
 
 type GuestView = 'home' | 'upload' | 'gallery' | 'lightbox';
+type AudioSessionNavigator = Navigator & { audioSession?: { type: string } };
+const VOICE_TYPES = ['audio/mp4', 'audio/webm', 'audio/ogg'];
+
+function createVoiceRecorder(stream: MediaStream) {
+  // AAC in MP4 is preferred for iPhone/Safari playback. Use WebM/Opus or Ogg
+  // if the current browser cannot encode and play MP4. Never rename a codec.
+  const player = document.createElement('audio');
+  const isAppleMobile =
+    /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  // Plain MP4 defaults to AAC on older iOS Safari, but can default to Opus
+  // on other browsers. Retain the existing WebM fallback on those browsers.
+  const formats = isAppleMobile
+    ? ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/ogg;codecs=opus']
+    : [
+        'audio/mp4;codecs=mp4a.40.2',
+        'audio/webm;codecs=opus',
+        'audio/ogg;codecs=opus',
+        'audio/mp4',
+      ];
+  for (const mimeType of formats) {
+    if (!MediaRecorder.isTypeSupported(mimeType) || !player.canPlayType(mimeType)) continue;
+    try {
+      return new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 128000 });
+    } catch {
+      // A reported format may still fail at construction; try the next one.
+    }
+  }
+  try {
+    return new MediaRecorder(stream, { audioBitsPerSecond: 128000 });
+  } catch {
+    return new MediaRecorder(stream);
+  }
+}
 const PALETTE = {
   pearl: 'var(--bg)',
   green: 'var(--accent-dark)',
@@ -52,7 +86,17 @@ export class EventComponent implements OnInit, OnDestroy {
   requestingMic = false;
   recordingSeconds = 0;
   recordingError = '';
+  recordingWarning = '';
+  playbackError = '';
+  micLevel = 0;
+  micMeterAvailable = false;
   audioPreview = '';
+  private audioContext?: AudioContext;
+  private analyser?: AnalyserNode;
+  private meterSource?: MediaStreamAudioSourceNode;
+  private meterSamples = 0;
+  private peakMicRms = 0;
+  private previousAudioSession?: string;
   private voiceAttempt = 0;
   private recorder?: MediaRecorder;
   private micStream?: MediaStream;
@@ -89,9 +133,86 @@ export class EventComponent implements OnInit, OnDestroy {
     this.view = 'upload';
   }
 
+  private setAudioSession(type: 'play-and-record' | 'playback') {
+    // Safari can keep the output routed as a recording session after mic use.
+    // The API is optional; do not make unsupported browsers fail.
+    const session = (navigator as AudioSessionNavigator).audioSession;
+    if (!session) return;
+    try {
+      this.previousAudioSession ??= session.type;
+      session.type = type;
+    } catch {
+      /* the browser controls routing */
+    }
+  }
+
+  private restoreAudioSession() {
+    const session = (navigator as AudioSessionNavigator).audioSession;
+    if (session && this.previousAudioSession !== undefined) {
+      try {
+        session.type = this.previousAudioSession;
+      } catch {
+        /* no routing control */
+      }
+    }
+    this.previousAudioSession = undefined;
+  }
+
+  prepareAudioPlayback() {
+    if (!this.recording && !this.requestingMic) this.setAudioSession('playback');
+  }
+
+  audioPlaybackFailed() {
+    this.playbackError =
+      'Preglednik ne može reproducirati ovu snimku. Pokušajte snimiti ponovno ili otvoriti original.';
+  }
+
+  private startMicMeter(stream: MediaStream) {
+    // Optional analyser only, never connect the microphone to the speakers.
+    // If Web Audio is suspended or unavailable, recording still works.
+    if (typeof AudioContext === 'undefined') return;
+    try {
+      const context = new AudioContext();
+      this.audioContext = context;
+      this.meterSource = context.createMediaStreamSource(stream);
+      this.analyser = context.createAnalyser();
+      this.analyser.fftSize = 1024;
+      this.meterSource.connect(this.analyser);
+      if (context.state === 'suspended') void context.resume().catch(() => undefined);
+    } catch {
+      this.releaseMeter();
+    }
+  }
+
+  private sampleMic() {
+    if (this.audioContext?.state !== 'running' || !this.analyser) return;
+    const samples = new Uint8Array(this.analyser.fftSize);
+    this.analyser.getByteTimeDomainData(samples);
+    const rms = Math.sqrt(
+      samples.reduce((sum, sample) => sum + ((sample - 128) / 128) ** 2, 0) / samples.length
+    );
+    this.micMeterAvailable = true;
+    this.meterSamples++;
+    this.peakMicRms = Math.max(this.peakMicRms, rms);
+    this.micLevel = Math.min(100, Math.round(rms * 350));
+  }
+
+  private releaseMeter() {
+    this.meterSource?.disconnect();
+    this.meterSource = undefined;
+    this.analyser?.disconnect();
+    this.analyser = undefined;
+    if (this.audioContext && this.audioContext.state !== 'closed')
+      void this.audioContext.close().catch(() => undefined);
+    this.audioContext = undefined;
+    this.micMeterAvailable = false;
+    this.micLevel = 0;
+  }
+
   private releaseMic() {
     clearInterval(this.voiceTimer);
     this.voiceTimer = undefined;
+    this.releaseMeter();
     this.micStream?.getTracks().forEach((track) => track.stop());
     this.micStream = undefined;
   }
@@ -110,6 +231,11 @@ export class EventComponent implements OnInit, OnDestroy {
     this.requestingMic = false;
     this.recordingSeconds = 0;
     this.recordingError = '';
+    this.recordingWarning = '';
+    this.playbackError = '';
+    this.meterSamples = 0;
+    this.peakMicRms = 0;
+    this.restoreAudioSession();
     if (this.audioPreview) URL.revokeObjectURL(this.audioPreview);
     this.audioPreview = '';
   }
@@ -124,16 +250,16 @@ export class EventComponent implements OnInit, OnDestroy {
     const attempt = this.voiceAttempt;
     this.requestingMic = true;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      this.setAudioSession('play-and-record');
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: { ideal: 1 } },
+      });
       if (attempt !== this.voiceAttempt || this.view !== 'upload' || this.uploadKind !== 'audio') {
         stream.getTracks().forEach((track) => track.stop());
         return;
       }
       this.micStream = stream;
-      const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find((type) =>
-        MediaRecorder.isTypeSupported(type)
-      );
-      const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      const recorder = createVoiceRecorder(stream);
       this.recorder = recorder;
       const chunks: Blob[] = [];
       let bytes = 0;
@@ -157,25 +283,43 @@ export class EventComponent implements OnInit, OnDestroy {
       recorder.onstop = () =>
         this.zone.run(() => {
           if (attempt !== this.voiceAttempt) return;
+          const likelySilent = this.meterSamples >= 5 && this.peakMicRms < 0.008;
           this.releaseMic();
           this.recorder = undefined;
           this.recording = false;
           this.requestingMic = false;
+          this.prepareAudioPlayback();
           if (oversized || !bytes) {
             this.recordingError = oversized
               ? 'Snimka je veća od 10 MB.'
               : 'Snimka je prazna. Pokušajte ponovno.';
             return;
           }
-          const type = (recorder.mimeType || chunks[0]?.type || '').split(';')[0];
+          // Prefer the actual recorded Blob type to the requested format.
+          const type = (chunks[0]?.type || recorder.mimeType || '')
+            .split(';')[0]
+            .trim()
+            .toLowerCase();
+          if (!VOICE_TYPES.includes(type)) {
+            this.recordingError =
+              'Preglednik je snimio nepodržani audio format. Odaberite zvučnu datoteku.';
+            return;
+          }
           const ext = type === 'audio/mp4' ? 'm4a' : type === 'audio/ogg' ? 'ogg' : 'webm';
           const file = new File(chunks, 'glasovna-poruka.' + ext, { type });
           this.setFiles([file]);
+          if (likelySilent)
+            this.recordingWarning =
+              'Mikrofon nije registrirao dovoljno zvuka. Provjerite mikrofon i snimite ponovno ako se poruka ne čuje.';
         });
-      recorder.start(1000);
+      // A short, single finalized recording avoids fragmented MP4 chunks.
+      // Duration stays at 120 seconds and file size is checked before upload.
+      recorder.start();
       this.recording = true;
+      this.startMicMeter(stream);
       const started = Date.now();
       this.voiceTimer = setInterval(() => {
+        this.sampleMic();
         this.recordingSeconds = Math.min(120, Math.floor((Date.now() - started) / 1000));
         if (this.recordingSeconds >= 120) this.stopRecording();
       }, 200);
@@ -317,6 +461,8 @@ export class EventComponent implements OnInit, OnDestroy {
   setView(view: GuestView) {
     if (this.isUploading) return;
     if (this.view === 'upload' && view !== 'upload') this.clearVoice();
+    if (this.view === 'lightbox' && view !== 'lightbox') this.restoreAudioSession();
+    this.playbackError = '';
     this.view = view;
     if (view === 'gallery') void this.loadPhotos();
   }

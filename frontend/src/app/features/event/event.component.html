@@ -321,6 +321,14 @@
                   <div class="recording-status" role="status">
                     <span class="recording-dot"></span> Snimanje · {{ recordingTime }} / 2:00
                   </div>
+                  <div class="mic-level">
+                    @if (micMeterAvailable) {
+                      <label for="mic-level">Razina mikrofona</label>
+                      <meter id="mic-level" min="0" max="100" [value]="micLevel"></meter>
+                    } @else {
+                      <span>Indikator razine zvuka nije dostupan.</span>
+                    }
+                  </div>
                   <button type="button" class="voice-action" (click)="stopRecording()">
                     Zaustavi snimanje
                   </button>
@@ -331,6 +339,8 @@
                       controls
                       preload="metadata"
                       aria-label="Poslušaj svoju glasovnu poruku"
+                      (play)="prepareAudioPlayback()"
+                      (error)="audioPlaybackFailed()"
                     ></audio>
                   }
                   <button
@@ -348,8 +358,11 @@
                     }}
                   </button>
                 }
-                @if (recordingError) {
-                  <p role="alert" class="recording-error">{{ recordingError }}</p>
+                @if (recordingError || playbackError) {
+                  <p role="alert" class="recording-error">{{ recordingError || playbackError }}</p>
+                }
+                @if (recordingWarning) {
+                  <p role="status" class="recording-warning">{{ recordingWarning }}</p>
                 }
               </div>
             }
@@ -853,7 +866,12 @@
                 controls
                 preload="metadata"
                 aria-label="Glasovna poruka"
+                (play)="prepareAudioPlayback()"
+                (error)="audioPlaybackFailed()"
               ></audio>
+              @if (playbackError) {
+                <p role="alert" class="recording-error">{{ playbackError }}</p>
+              }
             </div>
           } @else {
             <img

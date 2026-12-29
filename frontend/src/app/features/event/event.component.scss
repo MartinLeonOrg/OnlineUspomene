@@ -207,3 +207,20 @@
   display: inline-block;
   margin-top: 8px;
 }
+
+.mic-level {
+  display: grid;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.mic-level meter {
+  width: 100%;
+  height: 15px;
+  accent-color: var(--accent);
+}
+.recording-warning {
+  color: #80600d;
+  font-size: 13px;
+  margin: 0;
+}
