@@ -13,7 +13,7 @@ import {
 import { environment } from '../../../environments/environment';
 import { CameraCaptureComponent, CaptureKind } from './camera-capture.component';
 
-type GuestView = 'home' | 'upload' | 'gallery' | 'lightbox';
+type GuestView = 'home' | 'upload' | 'gallery';
 const PALETTE = {
   pearl: 'var(--bg)',
   green: 'var(--accent-dark)',
@@ -25,6 +25,7 @@ const PALETTE = {
 
 @Component({
   selector: 'app-event',
+  host: { '(keydown)': 'lightbox && navigate($event)' },
   standalone: true,
   imports: [NgStyle, CameraCaptureComponent],
   templateUrl: './event.component.html',
@@ -197,6 +198,67 @@ export class EventComponent implements OnInit, OnDestroy {
     this.showGuestModal = false;
   }
 
+  private readonly dateFormat = new Intl.DateTimeFormat('hr-HR', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  private swipe?: { x: number; y: number };
+  private uploadDate(value: string) {
+    // SQLite datetime('now') returns UTC without an explicit timezone.
+    const normalized = value?.trim().replace(' ', 'T') || '';
+    return Date.parse(
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(normalized)
+        ? normalized + 'Z'
+        : normalized
+    );
+  }
+  uploadedAt(photo: Photo) {
+    const date = this.uploadDate(photo.uploaded);
+    return Number.isFinite(date) ? this.dateFormat.format(date) : 'Vrijeme nije dostupno';
+  }
+  get position() {
+    return this.filteredPhotos.findIndex((item) => item.id === this.lightbox?.id);
+  }
+  openViewer(photo: Photo, dialog: HTMLDialogElement) {
+    this.lightbox = photo;
+    this.swipe = undefined;
+    dialog.showModal();
+  }
+  move(step: number) {
+    const items = this.filteredPhotos;
+    if (items.length > 1)
+      this.lightbox = items[(this.position + step + items.length) % items.length];
+  }
+  navigate(event: KeyboardEvent) {
+    if (event.target instanceof HTMLVideoElement || event.altKey || event.ctrlKey || event.metaKey)
+      return;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      this.move(event.key === 'ArrowLeft' ? -1 : 1);
+    }
+  }
+  beginSwipe(event: TouchEvent) {
+    const t = event.touches[0];
+    this.swipe =
+      event.touches.length === 1 &&
+      !(event.target instanceof HTMLVideoElement) &&
+      (window.visualViewport?.scale ?? 1) <= 1.01
+        ? { x: t.clientX, y: t.clientY }
+        : undefined;
+  }
+  endSwipe(event: TouchEvent) {
+    const start = this.swipe;
+    this.swipe = undefined;
+    if (!start || event.touches.length || !event.changedTouches.length) return;
+    const t = event.changedTouches[0],
+      dx = t.clientX - start.x,
+      dy = t.clientY - start.y;
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.5) this.move(dx < 0 ? 1 : -1);
+  }
+
   setView(view: GuestView) {
     if (this.isUploading) return;
     if (this.view === 'upload' && view !== 'upload') {
@@ -217,7 +279,11 @@ export class EventComponent implements OnInit, OnDestroy {
         this.photos = Array.isArray(photos)
           ? photos
               .filter((item) => mediaKind(item) !== 'audio')
-              .sort((a, b) => Date.parse(b.uploaded) - Date.parse(a.uploaded))
+              .sort(
+                (a, b) =>
+                  (this.uploadDate(b.uploaded) || 0) - (this.uploadDate(a.uploaded) || 0) ||
+                  b.id - a.id
+              )
           : [];
     } catch (error) {
       if (gen === this.generation)

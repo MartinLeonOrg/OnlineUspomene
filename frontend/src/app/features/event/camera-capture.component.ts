@@ -70,6 +70,117 @@ export class CameraCaptureComponent implements OnDestroy {
   error = '';
   readonly maxSeconds = MAX_SECONDS;
 
+  settingsOpen = false;
+  grid = false;
+  delay = 0;
+  countdown = 0;
+  fps = 30;
+  videoHeight = 1080;
+  actualFps = 0;
+  adjusting = false;
+  torchAvailable = false;
+  torch = false;
+  ranges: {
+    key: 'zoom' | 'exposureCompensation';
+    label: string;
+    min: number;
+    max: number;
+    step: number;
+    value: number;
+  }[] = [];
+  private countdownTimer?: ReturnType<typeof setInterval>;
+  get busy() {
+    return (
+      this.opening || this.adjusting || this.recording || this.takingPhoto || this.countdown > 0
+    );
+  }
+  private readSettings(track: MediaStreamTrack) {
+    const caps = track.getCapabilities?.() as
+      | (MediaTrackCapabilities & {
+          torch?: boolean;
+          zoom?: { min: number; max: number; step?: number };
+          exposureCompensation?: { min: number; max: number; step?: number };
+        })
+      | undefined;
+    const values = track.getSettings() as MediaTrackSettings & {
+      torch?: boolean;
+      zoom?: number;
+      exposureCompensation?: number;
+    };
+    this.actualFps = Math.round(values.frameRate || 0);
+    this.torchAvailable = caps?.torch === true;
+    this.torch = !!values.torch;
+    this.ranges = [];
+    for (const key of ['zoom', 'exposureCompensation'] as const) {
+      const range = caps?.[key],
+        value = values[key];
+      if (range && typeof value === 'number' && range.max > range.min)
+        this.ranges.push({
+          key,
+          label: key === 'zoom' ? 'Zum' : 'Ekspozicija',
+          min: range.min,
+          max: range.max,
+          step: range.step || 0.1,
+          value,
+        });
+    }
+  }
+  async adjust(key: 'torch' | 'zoom' | 'exposureCompensation', value: number | boolean) {
+    const track = this.stream?.getVideoTracks()[0];
+    if (!track || this.busy) return;
+    const attempt = this.attempt;
+    this.adjusting = true;
+    this.error = '';
+    try {
+      const current: Record<string, number | boolean> = {};
+      for (const range of this.ranges) current[range.key] = range.value;
+      if (this.torchAvailable) current['torch'] = this.torch;
+      current[key] = value;
+      await track.applyConstraints({
+        ...track.getConstraints(),
+        advanced: [current as MediaTrackConstraintSet],
+      });
+      if (attempt !== this.attempt) return;
+      this.readSettings(track);
+      const actual =
+        key === 'torch' ? this.torch : this.ranges.find((item) => item.key === key)?.value;
+      if (
+        typeof actual === 'number' && typeof value === 'number'
+          ? Math.abs(actual - value) > 0.01
+          : actual !== value
+      )
+        this.error = 'Kamera nije prihvatila odabranu vrijednost.';
+    } catch {
+      if (attempt === this.attempt) this.error = 'Ova postavka trenutačno nije dostupna.';
+    } finally {
+      if (attempt === this.attempt) this.adjusting = false;
+    }
+  }
+  shoot() {
+    if (!this.ready || this.busy) return;
+    this.settingsOpen = false;
+    if (this.kind === 'video') {
+      this.startVideo();
+      return;
+    }
+    if (!this.delay) {
+      void this.takePhoto();
+      return;
+    }
+    this.countdown = this.delay;
+    this.countdownTimer = setInterval(() => {
+      if (--this.countdown === 0) {
+        clearInterval(this.countdownTimer);
+        void this.takePhoto();
+      }
+    }, 1000);
+  }
+  async videoSettings(height: number, fps: number) {
+    if (this.busy) return;
+    this.videoHeight = height;
+    this.fps = fps;
+    await this.open();
+  }
   get time() {
     return Math.floor(this.seconds / 60) + ':' + String(this.seconds % 60).padStart(2, '0');
   }
@@ -83,6 +194,12 @@ export class CameraCaptureComponent implements OnDestroy {
 
   private release() {
     this.attempt++;
+    clearInterval(this.countdownTimer);
+    this.countdown = 0;
+    this.adjusting = false;
+    this.torchAvailable = false;
+    this.ranges = [];
+    this.actualFps = 0;
     clearInterval(this.timer);
     this.timer = undefined;
     if (this.recorder) {
@@ -114,6 +231,7 @@ export class CameraCaptureComponent implements OnDestroy {
   close() {
     this.release();
     this.active = false;
+    this.settingsOpen = false;
     this.error = '';
     this.activeChange.emit(false);
   }
@@ -144,9 +262,9 @@ export class CameraCaptureComponent implements OnDestroy {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: { ideal: this.facing },
-          width: { ideal: photo ? 3840 : 1920 },
-          height: { ideal: photo ? 2160 : 1080 },
-          ...(photo ? {} : { frameRate: { ideal: 30, max: 30 } }),
+          width: { ideal: photo ? 3840 : Math.round((this.videoHeight * 16) / 9) },
+          height: { ideal: photo ? 2160 : this.videoHeight },
+          ...(photo ? {} : { frameRate: { ideal: this.fps, max: this.fps } }),
         },
         audio: !photo,
       });
@@ -157,6 +275,7 @@ export class CameraCaptureComponent implements OnDestroy {
       this.stream = stream;
       if (!stream.getVideoTracks().length || (!photo && !stream.getAudioTracks().length))
         throw new Error('Kamera ili mikrofon nisu dostupni.');
+      this.readSettings(stream.getVideoTracks()[0]);
       const actualFacing = stream.getVideoTracks()[0].getSettings().facingMode;
       if (actualFacing === 'user' || actualFacing === 'environment') this.facing = actualFacing;
       for (const track of stream.getTracks()) {

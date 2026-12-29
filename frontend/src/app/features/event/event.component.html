@@ -726,7 +726,7 @@
                   <button
                     type="button"
                     class="guest-photo"
-                    (click)="lightbox = photo; setView('lightbox')"
+                    (click)="openViewer(photo, viewer)"
                     style="aspect-ratio: 1; overflow: hidden; border-radius: 10px; cursor: pointer"
                   >
                     @if (mediaKind(photo) === 'photo') {
@@ -750,6 +750,9 @@
                         <small>{{ photo.guestName || 'Gost' }}</small>
                       </span>
                     }
+                    @if (mediaKind(photo) === 'photo') {
+                      <span class="byline">{{ photo.guestName?.trim() || 'Gost' }}</span>
+                    }
                   </button>
                 }
               </div>
@@ -762,94 +765,51 @@
             </button>
           </div>
         </div>
-      }
-
-      @if (view === 'lightbox' && lightbox) {
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Pregled uspomene"
-          tabindex="-1"
-          (keydown.escape)="setView('gallery')"
-          (click)="$event.target === $event.currentTarget ? setView('gallery') : null"
-          style="
-            position: fixed;
-            inset: 0;
-            background: rgba(23, 38, 29, 0.93);
-            z-index: 100;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            padding: 20px;
-            cursor: pointer;
-          "
-        >
-          <button
-            aria-label="Zatvori pregled uspomene"
-            (click)="setView('gallery')"
-            style="
-              position: absolute;
-              top: 20px;
-              right: 20px;
-              background: rgba(255, 255, 255, 0.1);
-              border: 1px solid rgba(255, 255, 255, 0.15);
-              color: rgba(255, 255, 255, 0.7);
-              border-radius: 99px;
-              width: 40px;
-              height: 40px;
-              font-size: 18px;
-              cursor: pointer;
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              font-family: inherit;
-            "
-          >
-            ✕
-          </button>
-          @if (mediaKind(lightbox) === 'video') {
-            <video
-              class="lightbox-video"
-              [src]="lightbox.url"
-              controls
-              playsinline
-              preload="metadata"
-              aria-label="Video s događaja"
-            ></video>
-          } @else {
-            <img
-              [src]="lightbox.url"
-              alt=""
-              style="
-                max-width: 100%;
-                max-height: 80vh;
-                border-radius: 12px;
-                box-shadow: 0 20px 80px rgba(0, 0, 0, 0.6);
-              "
-            />
+        <dialog #viewer class="viewer" aria-label="Pregled uspomene" (close)="lightbox = null">
+          @if (lightbox) {
+            <header>
+              <span class="counter" aria-live="polite"
+                >{{ position + 1 }} / {{ filteredPhotos.length }}</span
+              >
+              <button aria-label="Zatvori pregled uspomene" (click)="viewer.close()">×</button>
+            </header>
+            <div class="stage" (touchstart)="beginSwipe($event)" (touchend)="endSwipe($event)">
+              @for (item of [lightbox]; track item.id) {
+                @if (mediaKind(item) === 'video') {
+                  <video
+                    controls
+                    playsinline
+                    preload="metadata"
+                    [src]="item.url"
+                    aria-label="Video s događaja"
+                  ></video>
+                } @else {
+                  <img [src]="item.url" [alt]="'Fotografija · ' + (item.guestName || 'Gost')" />
+                }
+              }
+            </div>
+            <footer>
+              @if (filteredPhotos.length > 1) {
+                <button aria-label="Prethodna uspomena" (click)="move(-1)">‹</button>
+              }
+              <div class="credit" aria-live="polite">
+                <strong>{{ lightbox.guestName?.trim() || 'Gost' }}</strong>
+                <span>Objavljeno {{ uploadedAt(lightbox) }}</span>
+              </div>
+              @if (filteredPhotos.length > 1) {
+                <button aria-label="Sljedeća uspomena" (click)="move(1)">›</button>
+              }
+            </footer>
+            <div class="note">
+              @if (lightbox.message) {
+                <p>{{ lightbox.message }}</p>
+              }
+              <a [href]="lightbox.url" target="_blank" rel="noopener noreferrer"
+                >Otvori original ↗</a
+              >
+            </div>
           }
-          <div class="lightbox-details">
-            @if (lightbox.guestName) {
-              <strong>{{ lightbox.guestName }}</strong>
-            }
-            @if (lightbox.message) {
-              <p>{{ lightbox.message }}</p>
-            }
-            <a [href]="lightbox.url" target="_blank" rel="noopener noreferrer">Otvori original</a>
-          </div>
-          <div
-            style="
-              color: rgba(255, 255, 255, 0.35);
-              font-size: 11px;
-              margin-top: 14px;
-              letter-spacing: 0.2em;
-              text-transform: uppercase;
-            "
-          >
-            {{ lightbox.originalName || lightbox.key.split('/').pop() }}
-          </div>
-        </div>
+        </dialog>
       }
     </div>
   </div>

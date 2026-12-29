@@ -1,56 +1,152 @@
-<div class="camera-capture">
+<div class="camera-capture" [class.live]="active">
   @if (!active) {
-    <button type="button" class="camera-open" [disabled]="disabled" (click)="open()">
+    <button class="camera-open" type="button" [disabled]="disabled" (click)="open()">
       {{ kind === 'photo' ? 'Fotografiraj kamerom' : 'Snimi video kamerom' }}
     </button>
-  }
-  <video
-    #viewfinder
-    class="viewfinder"
-    [hidden]="!active"
-    autoplay
-    muted
-    playsinline
-    aria-label="Prikaz kamere uživo"
-    (loadedmetadata)="updateResolution()"
-    (resize)="updateResolution()"
-  ></video>
-  @if (active) {
-    <div class="camera-controls">
-      @if (opening) {
-        <p role="status">Otvaram kameru…</p>
-      } @else if (resolution) {
-        <p class="camera-quality">
-          Kamera: {{ resolution }} px
-          @if (kind === 'video') {
-            · do {{ maxSeconds }} s
-          }
-        </p>
-      }
+  } @else {
+    <div class="top">
+      <button (click)="close()" aria-label="Odustani od kamere">×</button>
       @if (recording) {
-        <p role="status" class="camera-recording">● Snimanje · {{ time }} / 1:00</p>
-        <button type="button" class="camera-open" [disabled]="finishing" (click)="stopVideo()">
-          {{ finishing ? 'Spremam snimku…' : 'Zaustavi snimanje' }}
-        </button>
+        <span role="status" class="rec">● Snimanje · {{ time }} / 1:00</span>
+      } @else if (opening) {
+        <span role="status">Otvaram kameru…</span>
+      } @else {
+        <span
+          >{{ resolution }}
+          @if (kind === 'video' && actualFps) {
+            · {{ actualFps }} fps
+          }
+        </span>
+      }
+      <button
+        (click)="settingsOpen = !settingsOpen"
+        [disabled]="busy"
+        [attr.aria-expanded]="settingsOpen"
+        aria-label="Postavke kamere"
+      >
+        ⚙
+      </button>
+    </div>
+  }
+  <div class="frame" [hidden]="!active">
+    <video
+      #viewfinder
+      class="viewfinder"
+      autoplay
+      muted
+      playsinline
+      aria-label="Prikaz kamere uživo"
+      (loadedmetadata)="updateResolution()"
+      (resize)="updateResolution()"
+    ></video>
+    @if (grid) {
+      <span class="gridlines" aria-hidden="true"></span>
+    }
+    @if (countdown) {
+      <strong role="status">{{ countdown }}</strong>
+    }
+  </div>
+  @if (active) {
+    @if (settingsOpen) {
+      <div class="options">
+        <div class="line">
+          <span>Mreža za kadriranje</span
+          ><button [attr.aria-pressed]="grid" (click)="grid = !grid">
+            {{ grid ? 'Uključena' : 'Isključena' }}
+          </button>
+        </div>
+        @if (kind === 'photo') {
+          <div class="line">
+            <span>Samookidač</span>
+            <div>
+              @for (t of [0, 3, 10]; track t) {
+                <button [attr.aria-pressed]="delay === t" (click)="delay = t">
+                  {{ t ? t + ' s' : 'Bez' }}
+                </button>
+              }
+            </div>
+          </div>
+        } @else {
+          <div class="line">
+            <span>Rezolucija</span>
+            <div>
+              @for (h of [720, 1080]; track h) {
+                <button
+                  [disabled]="busy"
+                  [attr.aria-pressed]="videoHeight === h"
+                  (click)="videoSettings(h, fps)"
+                >
+                  {{ h }}p
+                </button>
+              }
+            </div>
+          </div>
+          <div class="line">
+            <span>Slika u sekundi</span>
+            <div>
+              @for (f of [24, 30, 60]; track f) {
+                <button
+                  [disabled]="busy"
+                  [attr.aria-pressed]="fps === f"
+                  (click)="videoSettings(videoHeight, f)"
+                >
+                  {{ f }}
+                </button>
+              }
+            </div>
+          </div>
+        }
+        @if (torchAvailable) {
+          <div class="line">
+            <span>Svjetlo</span
+            ><button
+              [disabled]="busy"
+              [attr.aria-pressed]="torch"
+              (click)="adjust('torch', !torch)"
+            >
+              {{ torch ? 'Uključeno' : 'Isključeno' }}
+            </button>
+          </div>
+        }
+        @for (r of ranges; track r.key) {
+          <label class="line"
+            >{{ r.label }}
+            <input
+              type="range"
+              [min]="r.min"
+              [max]="r.max"
+              [step]="r.step"
+              [value]="r.value"
+              [disabled]="busy"
+              (change)="adjust(r.key, $any($event.target).valueAsNumber)"
+            />{{ r.value.toFixed(1) }}</label
+          >
+        }
+      </div>
+    }
+    <div class="dock">
+      <span>{{
+        kind === 'photo' ? (delay ? delay + ' s' : 'Foto') : 'Do ' + maxSeconds + ' s'
+      }}</span>
+      @if (recording) {
+        <button
+          class="shutter stop"
+          [disabled]="finishing"
+          (click)="stopVideo()"
+          aria-label="Zaustavi snimanje"
+        ></button>
       } @else {
         <button
-          type="button"
-          class="camera-open"
-          [disabled]="!ready || opening || takingPhoto"
-          (click)="kind === 'photo' ? takePhoto() : startVideo()"
-        >
-          {{ kind === 'photo' ? 'Snimi fotografiju' : 'Započni snimanje videa' }}
-        </button>
-        <button
-          type="button"
-          class="camera-secondary"
-          [disabled]="opening || takingPhoto"
-          (click)="switchCamera()"
-        >
-          Promijeni kameru
-        </button>
+          class="shutter"
+          [class.movie]="kind === 'video'"
+          [disabled]="!ready || busy"
+          (click)="shoot()"
+          [attr.aria-label]="kind === 'photo' ? 'Snimi fotografiju' : 'Započni snimanje videa'"
+        ></button>
       }
-      <button type="button" class="camera-secondary" (click)="close()">Odustani od kamere</button>
+      <button class="flip" [disabled]="busy" (click)="switchCamera()" aria-label="Promijeni kameru">
+        ↻
+      </button>
     </div>
   }
   @if (error) {
