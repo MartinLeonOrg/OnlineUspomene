@@ -1,13 +1,22 @@
-<div class="camera-capture" [class.live]="active">
-  @if (!active) {
-    <button class="camera-open" type="button" [disabled]="disabled" (click)="open()">
-      {{ kind === 'photo' ? 'Fotografiraj kamerom' : 'Snimi video kamerom' }}
-    </button>
-  } @else {
+@if (!active) {
+  <button class="camera-open" type="button" [disabled]="disabled" (click)="open()">
+    {{ kind === 'photo' ? 'Fotografiraj kamerom' : 'Snimi video kamerom' }}
+  </button>
+}
+<dialog #studio class="live" aria-label="Kamera" (cancel)="$event.preventDefault(); dismiss()">
+  @if (active) {
     <div class="top">
-      <button (click)="close()" aria-label="Odustani od kamere">×</button>
+      <button
+        (click)="dismiss()"
+        [disabled]="takingPhoto || finishing"
+        [attr.aria-label]="recording ? 'Završi i pregledaj' : 'Odustani od kamere'"
+      >
+        ×
+      </button>
       @if (recording) {
-        <span role="status" class="rec">● Snimanje · {{ time }} / 1:00</span>
+        <span role="status" class="rec" [class.warning]="remaining <= 10"
+          >● Snimanje · {{ size }} MB<br />Još oko {{ remaining }} s</span
+        >
       } @else if (opening) {
         <span role="status">Otvaram kameru…</span>
       } @else {
@@ -28,10 +37,11 @@
       </button>
     </div>
   }
-  <div class="frame" [hidden]="!active">
+  <div class="frame" [class.fill]="fill" [style.--ratio]="aspect" [hidden]="!active">
     <video
       #viewfinder
       class="viewfinder"
+      [class.mirror]="mirror && facing === 'user'"
       autoplay
       muted
       playsinline
@@ -55,18 +65,52 @@
             {{ grid ? 'Uključena' : 'Isključena' }}
           </button>
         </div>
-        @if (kind === 'photo') {
+
+        <div class="line">
+          <span>Prikaz kamere</span>
+          <div>
+            <button [attr.aria-pressed]="!fill" (click)="fill = false">Cijeli kadar</button>
+            <button [attr.aria-pressed]="fill" (click)="fill = true">Ispuni zaslon</button>
+          </div>
+        </div>
+        @if (fill) {
+          <p>Rubovi su skriveni samo u prikazu. Snima se cijeli kadar.</p>
+        }
+        @if (facing === 'user') {
           <div class="line">
-            <span>Samookidač</span>
+            <span>Zrcalni pregled</span
+            ><button [attr.aria-pressed]="mirror" (click)="mirror = !mirror">
+              {{ mirror ? 'Da' : 'Ne' }}
+            </button>
+          </div>
+        }
+        <div class="line">
+          <span>Samookidač</span>
+          <div>
+            @for (t of [0, 3, 10]; track t) {
+              <button [attr.aria-pressed]="delay === t" (click)="delay = t">
+                {{ t ? t + ' s' : 'Bez' }}
+              </button>
+            }
+          </div>
+        </div>
+        @if (kind === 'video') {
+          <div class="line">
+            <span>Mikrofon</span
+            ><button [disabled]="busy" [attr.aria-pressed]="sound" (click)="sound = !sound; open()">
+              {{ sound ? 'Uključen' : 'Isključen' }}
+            </button>
+          </div>
+          <div class="line">
+            <span>Cilj · Mb/s</span>
             <div>
-              @for (t of [0, 3, 10]; track t) {
-                <button [attr.aria-pressed]="delay === t" (click)="delay = t">
-                  {{ t ? t + ' s' : 'Bez' }}
+              @for (rate of [5, 8, 12]; track rate) {
+                <button [attr.aria-pressed]="mbps === rate" (click)="mbps = rate">
+                  {{ rate }}
                 </button>
               }
             </div>
           </div>
-        } @else {
           <div class="line">
             <span>Rezolucija</span>
             <div>
@@ -124,9 +168,22 @@
         }
       </div>
     }
+    @if (kind === 'video') {
+      <div class="limit">
+        @if (recording) {
+          <progress [value]="seconds" [max]="maxSeconds" aria-label="Trajanje snimke"></progress>
+        } @else {
+          Do {{ maxSeconds }} s · do približno 71 MB
+        }
+      </div>
+    }
     <div class="dock">
       <span>{{
-        kind === 'photo' ? (delay ? delay + ' s' : 'Foto') : 'Do ' + maxSeconds + ' s'
+        kind === 'photo'
+          ? delay
+            ? delay + ' s'
+            : 'Foto'
+          : (sound ? '' : 'Bez zvuka · ') + mbps + ' Mb/s'
       }}</span>
       @if (recording) {
         <button
@@ -149,7 +206,10 @@
       </button>
     </div>
   }
-  @if (error) {
+  @if (error && active) {
     <p class="camera-error" role="alert">{{ error }}</p>
   }
-</div>
+</dialog>
+@if (error && !active) {
+  <p class="camera-error" role="alert">{{ error }}</p>
+}

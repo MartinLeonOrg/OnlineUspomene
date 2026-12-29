@@ -13,20 +13,22 @@ import { MEDIA_LIMITS } from '../../core/upload.service';
 
 export type CaptureKind = 'photo' | 'video';
 const MAX_SECONDS = 60;
-const VIDEO_BITRATE = 8_000_000;
+const STOP_BYTES = MEDIA_LIMITS.video - 4 * 1024 ** 2;
 const AUDIO_BITRATE = 128_000;
 const PHOTO_QUALITY = 0.98;
 type StillCapture = new (track: MediaStreamTrack) => { takePhoto(): Promise<Blob> };
 
-function videoRecorder(stream: MediaStream, player: HTMLVideoElement) {
+function videoRecorder(stream: MediaStream, player: HTMLVideoElement, mbps: number) {
   const appleMobile =
     /iPhone|iPad|iPod/.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const h264 = 'video/mp4;codecs=avc1.42E028,mp4a.40.2';
+  const sound = stream.getAudioTracks().length > 0;
+  const h264 = 'video/mp4;codecs=avc1.42E028' + (sound ? ',mp4a.40.2' : '');
+  const vp8 = 'video/webm;codecs=vp8' + (sound ? ',opus' : '');
   const formats = appleMobile
-    ? [h264, 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm']
-    : [h264, 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
-  const bits = { videoBitsPerSecond: VIDEO_BITRATE, audioBitsPerSecond: AUDIO_BITRATE };
+    ? [h264, 'video/mp4', vp8, 'video/webm']
+    : [h264, vp8, 'video/webm', 'video/mp4'];
+  const bits = { videoBitsPerSecond: mbps * 1_000_000, audioBitsPerSecond: AUDIO_BITRATE };
   for (const mimeType of formats) {
     if (!MediaRecorder.isTypeSupported(mimeType) || !player.canPlayType(mimeType)) continue;
     try {
@@ -53,6 +55,27 @@ export class CameraCaptureComponent implements OnDestroy {
   @Output() captured = new EventEmitter<File>();
   @ViewChild('viewfinder', { static: true }) private viewfinder!: ElementRef<HTMLVideoElement>;
 
+  @ViewChild('studio', { static: true }) private studio!: ElementRef<HTMLDialogElement>;
+  mbps = 8;
+  sound = true;
+  bytes = 0;
+  aspect = 1;
+  fill = false;
+  mirror = true;
+  get remaining() {
+    const rate = Math.max(this.mbps * 125000, this.bytes / Math.max(1, this.seconds));
+    return Math.max(
+      0,
+      Math.min(MAX_SECONDS - this.seconds, Math.ceil((STOP_BYTES - this.bytes) / rate))
+    );
+  }
+  get size() {
+    return (this.bytes / 1024 ** 2).toFixed(1);
+  }
+  dismiss() {
+    if (this.recording) this.stopVideo();
+    else if (!this.takingPhoto) this.close();
+  }
   private readonly zone = inject(NgZone);
   private stream?: MediaStream;
   private recorder?: MediaRecorder;
@@ -159,19 +182,16 @@ export class CameraCaptureComponent implements OnDestroy {
   shoot() {
     if (!this.ready || this.busy) return;
     this.settingsOpen = false;
-    if (this.kind === 'video') {
-      this.startVideo();
-      return;
-    }
+    const capture = () => (this.kind === 'video' ? this.startVideo() : void this.takePhoto());
     if (!this.delay) {
-      void this.takePhoto();
+      capture();
       return;
     }
     this.countdown = this.delay;
     this.countdownTimer = setInterval(() => {
       if (--this.countdown === 0) {
         clearInterval(this.countdownTimer);
-        void this.takePhoto();
+        capture();
       }
     }, 1000);
   }
@@ -181,14 +201,11 @@ export class CameraCaptureComponent implements OnDestroy {
     this.fps = fps;
     await this.open();
   }
-  get time() {
-    return Math.floor(this.seconds / 60) + ':' + String(this.seconds % 60).padStart(2, '0');
-  }
-
   updateResolution() {
     const video = this.viewfinder.nativeElement;
     if (!this.stream || !video.videoWidth || !video.videoHeight) return;
     this.ready = true;
+    this.aspect = video.videoWidth / video.videoHeight;
     this.resolution = video.videoWidth + ' × ' + video.videoHeight;
   }
 
@@ -230,6 +247,7 @@ export class CameraCaptureComponent implements OnDestroy {
 
   close() {
     this.release();
+    this.studio.nativeElement.close();
     this.active = false;
     this.settingsOpen = false;
     this.error = '';
@@ -253,6 +271,7 @@ export class CameraCaptureComponent implements OnDestroy {
         'Kamera nije podržana u ovom pregledniku. Snimite običnom kamerom mobitela pa odaberite datoteku.';
       return;
     }
+    if (!this.active) this.studio.nativeElement.showModal();
     this.active = true;
     this.activeChange.emit(true);
     this.opening = true;
@@ -266,14 +285,17 @@ export class CameraCaptureComponent implements OnDestroy {
           height: { ideal: photo ? 2160 : this.videoHeight },
           ...(photo ? {} : { frameRate: { ideal: this.fps, max: this.fps } }),
         },
-        audio: !photo,
+        audio: !photo && this.sound,
       });
       if (attempt !== this.attempt) {
         stream.getTracks().forEach((track) => track.stop());
         return;
       }
       this.stream = stream;
-      if (!stream.getVideoTracks().length || (!photo && !stream.getAudioTracks().length))
+      if (
+        !stream.getVideoTracks().length ||
+        (!photo && this.sound && !stream.getAudioTracks().length)
+      )
         throw new Error('Kamera ili mikrofon nisu dostupni.');
       this.readSettings(stream.getVideoTracks()[0]);
       const actualFacing = stream.getVideoTracks()[0].getSettings().facingMode;
@@ -282,6 +304,10 @@ export class CameraCaptureComponent implements OnDestroy {
         track.onended = () =>
           this.zone.run(() => {
             if (attempt !== this.attempt) return;
+            if (this.recording) {
+              this.stopVideo();
+              return;
+            }
             this.close();
             this.error =
               'Kamera ili mikrofon su prekinuti. Pokušajte ponovno ili koristite običnu kameru.';
@@ -374,22 +400,19 @@ export class CameraCaptureComponent implements OnDestroy {
     this.error = '';
     const attempt = this.attempt;
     try {
-      const recorder = videoRecorder(this.stream, this.viewfinder.nativeElement);
+      const recorder = videoRecorder(this.stream, this.viewfinder.nativeElement, this.mbps);
       this.recorder = recorder;
       const chunks: Blob[] = [];
       let bytes = 0;
-      let oversized = false;
+      this.bytes = 0;
       recorder.ondataavailable = (event) => {
         if (attempt !== this.attempt || !event.data.size) return;
         bytes += event.data.size;
-        if (bytes > MEDIA_LIMITS.video) {
-          oversized = true;
-          this.zone.run(() => this.stopVideo());
-          return;
-        }
         chunks.push(event.data);
-        // Leave headroom for the final delayed chunk. Never truncate the file.
-        if (bytes >= MEDIA_LIMITS.video - 4 * 1024 * 1024) this.zone.run(() => this.stopVideo());
+        this.zone.run(() => {
+          this.bytes = bytes;
+          if (bytes >= STOP_BYTES) this.stopVideo();
+        });
       };
       recorder.onerror = () =>
         this.zone.run(() => {
@@ -404,11 +427,9 @@ export class CameraCaptureComponent implements OnDestroy {
             .split(';')[0]
             .trim()
             .toLowerCase();
-          if (oversized || !bytes || !['video/mp4', 'video/webm'].includes(type)) {
+          if (!bytes || !['video/mp4', 'video/webm'].includes(type)) {
             this.close();
-            this.error = oversized
-              ? 'Video prelazi ograničenje od 75 MB. Snimite kraći video.'
-              : 'Video nije ispravno spremljen. Snimite ga običnom kamerom mobitela.';
+            this.error = 'Video nije ispravno spremljen. Snimite ga običnom kamerom mobitela.';
             return;
           }
           const blob = new Blob(chunks, { type });

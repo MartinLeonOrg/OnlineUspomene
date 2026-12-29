@@ -283,7 +283,11 @@
 
       @if (view === 'upload') {
         <div class="guest-panel" style="padding-top: 40px">
-          <button (click)="resetUpload(true)" [disabled]="isUploading" [ngStyle]="backBtn()">
+          <button
+            (click)="resetUpload(true)"
+            [disabled]="isUploading || editorOpen"
+            [ngStyle]="backBtn()"
+          >
             ← Povratak
           </button>
           <div style="text-align: center; margin-bottom: 32px">
@@ -308,85 +312,104 @@
           </div>
 
           @if (!done) {
-            <app-camera-capture
-              [kind]="uploadKind"
-              [disabled]="isUploading"
-              (activeChange)="cameraActive = $event"
-              (captured)="handleCaptured($event)"
-            />
-            <p class="quality-hint">
-              Za najbolju kvalitetu snimite običnom kamerom mobitela, a zatim odaberite original iz
-              galerije.
-            </p>
-            @if (!cameraActive) {
-              <div
-                class="upload-dropzone"
-                role="button"
-                tabindex="0"
-                [attr.aria-disabled]="isUploading"
-                (keydown.enter)="!isUploading && fileInput.click()"
-                (keydown.space)="$event.preventDefault(); !isUploading && fileInput.click()"
-                (dragover)="$event.preventDefault(); drag = true"
-                (dragleave)="drag = false"
-                (drop)="handleDrop($event)"
-                (click)="!isUploading &amp;&amp; fileInput.click()"
-                style="
-                  border-radius: 16px;
-                  padding: 44px 20px;
-                  text-align: center;
-                  transition: all 0.2s;
-                  margin-bottom: 20px;
-                "
-                [ngStyle]="{
-                  border: '2px dashed ' + (drag ? '#76917b' : 'var(--border)'),
-                  cursor: isUploading ? 'default' : 'pointer',
-                  background: drag ? 'rgba(118,145,123,0.07)' : 'rgba(255,255,255,0.5)',
-                }"
-              >
-                <svg
-                  width="38"
-                  height="34"
-                  viewBox="0 0 38 34"
-                  fill="none"
-                  style="margin-bottom: 12px; opacity: 0.45"
+            @if (!recorded) {
+              <app-camera-capture
+                [kind]="uploadKind"
+                [disabled]="isUploading || editorOpen"
+                (activeChange)="cameraActive = $event"
+                (captured)="handleCaptured($event)"
+              />
+              <p class="quality-hint">
+                @if (uploadKind === 'video') {
+                  Za najbolju kvalitetu snimite video u aplikaciji Kamera na mobitelu. Na iPhoneu
+                  zatim odaberite <strong>„Medijateka fotografija”</strong>. Opcija „Snimi
+                  videozapis” može smanjiti kvalitetu.
+                } @else {
+                  Za najbolju kvalitetu odaberite fotografiju snimljenu kamerom mobitela.
+                }
+              </p>
+              @if (!cameraActive) {
+                <div
+                  class="upload-dropzone"
+                  role="button"
+                  tabindex="0"
+                  [attr.aria-disabled]="isUploading || editorOpen"
+                  (keydown.enter)="!isUploading && fileInput.click()"
+                  (keydown.space)="$event.preventDefault(); !isUploading && fileInput.click()"
+                  (dragover)="$event.preventDefault(); drag = true"
+                  (dragleave)="drag = false"
+                  (drop)="handleDrop($event)"
+                  (click)="!isUploading &amp;&amp; fileInput.click()"
+                  style="
+                    border-radius: 16px;
+                    padding: 44px 20px;
+                    text-align: center;
+                    transition: all 0.2s;
+                    margin-bottom: 20px;
+                  "
+                  [ngStyle]="{
+                    border: '2px dashed ' + (drag ? '#76917b' : 'var(--border)'),
+                    cursor: isUploading ? 'default' : 'pointer',
+                    background: drag ? 'rgba(118,145,123,0.07)' : 'rgba(255,255,255,0.5)',
+                  }"
                 >
-                  <path
-                    d="M14 4L11.5 8H4C2.34 8 1 9.34 1 11V29C1 30.66 2.34 32 4 32H34C35.66 32 37 30.66 37 29V11C37 9.34 35.66 8 34 8H26.5L24 4H14Z"
-                    stroke="#76917b"
-                    stroke-width="1.6"
+                  <svg
+                    width="38"
+                    height="34"
+                    viewBox="0 0 38 34"
                     fill="none"
-                  ></path>
-                  <circle
-                    cx="19"
-                    cy="20"
-                    r="6"
-                    stroke="#76917b"
-                    stroke-width="1.6"
-                    fill="none"
-                  ></circle>
-                </svg>
-                <div style="font-size: 15px; color: var(--text-soft); font-style: italic">
-                  {{
-                    files.length
-                      ? 'Odabrano datoteka: ' + files.length
-                      : 'Odaberi original iz galerije'
-                  }}
+                    style="margin-bottom: 12px; opacity: 0.45"
+                  >
+                    <path
+                      d="M14 4L11.5 8H4C2.34 8 1 9.34 1 11V29C1 30.66 2.34 32 4 32H34C35.66 32 37 30.66 37 29V11C37 9.34 35.66 8 34 8H26.5L24 4H14Z"
+                      stroke="#76917b"
+                      stroke-width="1.6"
+                      fill="none"
+                    ></path>
+                    <circle
+                      cx="19"
+                      cy="20"
+                      r="6"
+                      stroke="#76917b"
+                      stroke-width="1.6"
+                      fill="none"
+                    ></circle>
+                  </svg>
+                  <div style="font-size: 15px; color: var(--text-soft); font-style: italic">
+                    {{
+                      files.length
+                        ? 'Odabrano datoteka: ' + files.length
+                        : uploadKind === 'video'
+                          ? 'Odaberi postojeći video'
+                          : 'Odaberi original iz galerije'
+                    }}
+                  </div>
+                  <div style="font-size: 12px; color: var(--muted); margin-top: 6px">
+                    {{ uploadHint }}
+                  </div>
+                  <input
+                    (click)="$event.stopPropagation()"
+                    #fileInput
+                    [disabled]="editorOpen || isUploading"
+                    type="file"
+                    multiple
+                    [accept]="accept[uploadKind]"
+                    style="display: none"
+                    (change)="handleFiles(fileInput.files); fileInput.value = ''"
+                  />
                 </div>
-                <div style="font-size: 12px; color: var(--muted); margin-top: 6px">
-                  {{ uploadHint }}
-                </div>
-                <input
-                  (click)="$event.stopPropagation()"
-                  #fileInput
-                  type="file"
-                  multiple
-                  [accept]="accept[uploadKind]"
-                  style="display: none"
-                  (change)="handleFiles(fileInput.files); fileInput.value = ''"
-                />
-              </div>
+              }
+            } @else {
+              <p class="quality-hint">Snimka je privremena. Spremite original prije izlaska.</p>
+              <button
+                [disabled]="isUploading || editorOpen"
+                [ngStyle]="backBtn()"
+                (click)="resetUpload()"
+              >
+                Odbaci i snimi ponovno
+              </button>
             }
-            @if (mediaPreview && !cameraActive) {
+            @if (mediaPreview && !cameraActive && editorIndex < 0) {
               <div class="upload-preview">
                 @if (uploadKind === 'video') {
                   <video
@@ -408,7 +431,7 @@
             }
             @if (files.length > 0) {
               <div style="margin-bottom: 20px">
-                @for (f of files; track $index; let i = $index) {
+                @for (f of files; track originals[$index]; let i = $index) {
                   <div
                     style="
                       display: flex;
@@ -451,7 +474,7 @@
                         white-space: nowrap;
                       "
                     >
-                      {{ f.name }}
+                      {{ uploadKind === 'video' ? 'Video ' + (i + 1) : f.name }}
                     </span>
                     <span style="font-size: 11px; color: var(--muted)">
                       {{ (f.size / 1024 / 1024).toFixed(1) }} MB
@@ -483,6 +506,16 @@
                       </span>
                     }
                   </div>
+                  @if (uploadKind === 'video' && progress[i] !== 100) {
+                    <app-video-editor
+                      [original]="originals[i]"
+                      [file]="f"
+                      [locked]="editing || isUploading || (editorIndex >= 0 && editorIndex !== i)"
+                      (expanded)="editorIndex = $event ? i : -1"
+                      (processing)="editing = $event"
+                      (changed)="replaceVideo(i, $event)"
+                    />
+                  }
                 }
               </div>
             }
@@ -582,8 +615,8 @@
             <div style="display: flex; justify-content: center">
               <button
                 (click)="uploadAll()"
-                [disabled]="!files.length || isUploading || cameraActive"
-                [ngStyle]="btnStyle('primary', !files.length || isUploading || cameraActive)"
+                [disabled]="blocked"
+                [ngStyle]="btnStyle('primary', blocked)"
               >
                 {{
                   isUploading

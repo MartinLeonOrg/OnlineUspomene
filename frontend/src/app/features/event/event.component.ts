@@ -1,3 +1,4 @@
+import { VideoEditorComponent } from './video-editor.component';
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { NgStyle } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
@@ -8,6 +9,7 @@ import {
   UploadService,
   validateSelection,
   MAX_FILES,
+  MEDIA_LIMITS,
   MEDIA_ACCEPT,
 } from '../../core/upload.service';
 import { environment } from '../../../environments/environment';
@@ -25,9 +27,12 @@ const PALETTE = {
 
 @Component({
   selector: 'app-event',
-  host: { '(keydown)': 'lightbox && navigate($event)' },
+  host: {
+    '(window:beforeunload)': 'guardRecording($event)',
+    '(keydown)': 'lightbox && navigate($event)',
+  },
   standalone: true,
-  imports: [NgStyle, CameraCaptureComponent],
+  imports: [NgStyle, CameraCaptureComponent, VideoEditorComponent],
   templateUrl: './event.component.html',
   styleUrl: './event.component.scss',
 })
@@ -78,6 +83,7 @@ export class EventComponent implements OnInit, OnDestroy {
   handleCaptured(file: File) {
     if (this.isUploading) return;
     this.setFiles([file]);
+    this.recorded = this.uploadKind === 'video';
   }
 
   private uploadIds: string[] = [];
@@ -94,6 +100,36 @@ export class EventComponent implements OnInit, OnDestroy {
   eventError = '';
   view: GuestView = 'home';
   files: File[] = [];
+  originals: File[] = [];
+  editorIndex = -1;
+  get editorOpen() {
+    return this.editorIndex >= 0 || this.editing;
+  }
+  editing = false;
+  recorded = false;
+  get blocked() {
+    return (
+      this.editorOpen ||
+      this.isUploading ||
+      this.cameraActive ||
+      !this.files.length ||
+      (this.uploadKind === 'video' && this.files.some((f) => f.size > MEDIA_LIMITS.video))
+    );
+  }
+  guardRecording(event: Event) {
+    if (this.recorded && !this.done) event.preventDefault();
+  }
+  replaceVideo(i: number, file: File) {
+    this.files[i] = file;
+    this.uploadIds[i] = crypto.randomUUID();
+    delete this.progress[i];
+    delete this.fileErrors[i];
+    this.uploadError = '';
+    if (this.files.length === 1) {
+      this.clearPreview();
+      this.mediaPreview = URL.createObjectURL(file);
+    }
+  }
   progress: Record<number, number> = {};
   done = false;
   photos: Photo[] = [];
@@ -141,6 +177,10 @@ export class EventComponent implements OnInit, OnDestroy {
     this.eventSlug = slug;
     this.view = 'home';
     this.files = [];
+    this.originals = [];
+    this.recorded = false;
+    this.editing = false;
+    this.editorIndex = -1;
     this.progress = {};
     this.photos = [];
     this.lightbox = null;
@@ -295,16 +335,18 @@ export class EventComponent implements OnInit, OnDestroy {
   }
 
   handleFiles(files: FileList | null) {
-    if (!files || this.isUploading || this.cameraActive) return;
+    if (!files?.length || this.editorOpen || this.recorded || this.isUploading || this.cameraActive)
+      return;
     this.clearPreview();
     this.setFiles(Array.from(files));
   }
 
   private setFiles(selected: File[]) {
-    const errors = selected.map((file) => validateSelection(file, this.uploadKind));
+    const errors = selected.map((file) => validateSelection(file, this.uploadKind, true));
     const valid = selected.filter((_, i) => !errors[i]);
     const max = this.MAX;
     this.files = valid.slice(0, max);
+    this.originals = [...this.files];
     this.selectionError = [
       selected.length > max ? 'Odjednom je dozvoljeno najviše ' + max + ' datoteka.' : '',
       ...new Set(errors.filter(Boolean)),
@@ -335,10 +377,21 @@ export class EventComponent implements OnInit, OnDestroy {
   }
 
   resetUpload(goHome = false) {
+    if (
+      this.editorOpen ||
+      (this.recorded &&
+        !this.done &&
+        !confirm('Odbaciti snimku? Ako je želite zadržati, prvo spremite original.'))
+    )
+      return;
     if (this.isUploading) return;
     this.clearPreview();
     this.cameraActive = false;
     this.files = [];
+    this.originals = [];
+    this.recorded = false;
+    this.editing = false;
+    this.editorIndex = -1;
     this.progress = {};
     this.done = false;
     this.message = '';
@@ -352,7 +405,7 @@ export class EventComponent implements OnInit, OnDestroy {
   }
 
   async uploadAll() {
-    if (!this.files.length || !this.guestName || this.isUploading || this.cameraActive) return;
+    if (this.blocked || !this.guestName) return;
     const gen = this.generation,
       slug = this.eventSlug;
     const guest = this.guestName,

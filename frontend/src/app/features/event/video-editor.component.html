@@ -1,0 +1,74 @@
+@if (oversized) {
+  <p role="alert">Video prelazi 75 MB. Skratite ga ili smanjite prije slanja.</p>
+}
+<div class="actions">
+  <a [href]="url" [download]="original.name">Spremi original</a>
+  @if (!duration && !busy) {
+    <button [disabled]="locked" (click)="edit()">Uredi video</button>
+    @if (original !== file) {
+      <button [disabled]="locked" (click)="changed.emit(original)">Vrati original</button>
+    }
+  }
+</div>
+@if (duration) {
+  <p>
+    Odaberite dio originala u sekundama. Obrada na uređaju stvara kopiju i može smanjiti kvalitetu.
+  </p>
+  <video
+    [src]="url"
+    #preview
+    controls
+    playsinline
+    preload="metadata"
+    aria-label="Odabir isječka"
+    (timeupdate)="preview.currentTime >= end && preview.pause()"
+  ></video>
+  <label
+    >Početak · {{ start.toFixed(1) }} s<input
+      type="range"
+      min="0"
+      [max]="duration"
+      step="0.1"
+      [value]="start"
+      [disabled]="locked"
+      (input)="start = $any($event.target).valueAsNumber; preview.currentTime = start"
+  /></label>
+  <label
+    >Kraj · {{ end.toFixed(1) }} s<input
+      type="range"
+      min="0"
+      [max]="duration"
+      step="0.1"
+      [value]="end"
+      [disabled]="locked"
+      (input)="end = $any($event.target).valueAsNumber; preview.currentTime = end"
+  /></label>
+  @if (length <= 0 || length > 600) {
+    <p role="alert">Odaberite isječak duljine do 10 minuta. Kraj mora biti nakon početka.</p>
+  }
+  @if (!busy) {
+    <div class="actions">
+      <button
+        [disabled]="locked || length <= 0"
+        (click)="preview.currentTime = start; preview.play()"
+      >
+        Pregledaj isječak
+      </button>
+      <button
+        class="primary"
+        [disabled]="locked || length <= 0 || length > 600"
+        (click)="preview.pause(); edit(true)"
+      >
+        {{ trimmed ? 'Skrati i smanji' : 'Smanji video' }}
+      </button>
+      <button [disabled]="locked" (click)="closeEditor()">Zatvori</button>
+    </div>
+  }
+}
+@if (busy) {
+  <p role="status">Obrada · {{ progress }} %</p>
+  <button (click)="cancel()">Prekini obradu</button>
+}
+@if (error) {
+  <p role="alert">{{ error }}</p>
+}

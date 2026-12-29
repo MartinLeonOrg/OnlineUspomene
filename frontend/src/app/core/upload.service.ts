@@ -48,9 +48,13 @@ function normalizedMediaType(file: File, kind: 'video' | 'audio') {
   return extensions[file.name.split('.').pop()?.toLowerCase() || ''] || '';
 }
 
-export function validateSelection(file: File, kind: MediaKind = 'photo'): string | null {
+export function validateSelection(
+  file: File,
+  kind: MediaKind = 'photo',
+  allowVideoEditing = false
+): string | null {
   if (kind !== 'photo') {
-    if (!file.size || file.size > MEDIA_LIMITS[kind])
+    if (!file.size || (file.size > MEDIA_LIMITS[kind] && !(allowVideoEditing && kind === 'video')))
       return 'Datoteka mora biti manja ili jednaka ' + MEDIA_LIMITS[kind] / 1024 ** 2 + ' MB.';
     if (!normalizedMediaType(file, kind)) return 'Format datoteke nije podržan.';
     return null;
