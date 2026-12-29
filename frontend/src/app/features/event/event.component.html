@@ -251,8 +251,8 @@
               max-width: 390px;
             "
           >
-            Drago nam je što ovaj poseban dan možemo podijeliti s vama. Podijelite svoje
-            fotografije, videozapise i glasovne poruke s nama!
+            Drago nam je što ovaj poseban dan možemo podijeliti s vama. Podijelite svoje fotografije
+            i videozapise s nama!
           </p>
 
           <div style="display: flex; flex-direction: column; gap: 14px; align-items: center">
@@ -261,9 +261,6 @@
             </button>
             <button (click)="selectUpload('video')" [ngStyle]="btnStyle('secondary')">
               Dodaj video
-            </button>
-            <button (click)="selectUpload('audio')" [ngStyle]="btnStyle('secondary')">
-              Snimi glasovnu poruku
             </button>
             <button (click)="setView('gallery')" [ngStyle]="btnStyle('secondary')">
               Galerija uspomena
@@ -306,67 +303,22 @@
             </div>
             <div style="width: 40px; height: 1px; background: #76917b; margin: 14px auto"></div>
             <div style="font-size: 14px; color: var(--muted)">
-              {{
-                uploadKind === 'audio'
-                  ? 'Snimite poruku do 2 minute ili odaberite zvučnu datoteku.'
-                  : 'Odjednom možete dodati najviše ' + MAX + ' datoteka'
-              }}
+              Odjednom možete dodati najviše {{ MAX }} datoteka.
             </div>
           </div>
 
           @if (!done) {
-            @if (uploadKind === 'audio') {
-              <div class="voice-panel">
-                @if (recording) {
-                  <div class="recording-status" role="status">
-                    <span class="recording-dot"></span> Snimanje · {{ recordingTime }} / 2:00
-                  </div>
-                  <div class="mic-level">
-                    @if (micMeterAvailable) {
-                      <label for="mic-level">Razina mikrofona</label>
-                      <meter id="mic-level" min="0" max="100" [value]="micLevel"></meter>
-                    } @else {
-                      <span>Indikator razine zvuka nije dostupan.</span>
-                    }
-                  </div>
-                  <button type="button" class="voice-action" (click)="stopRecording()">
-                    Zaustavi snimanje
-                  </button>
-                } @else {
-                  @if (audioPreview) {
-                    <audio
-                      [src]="audioPreview"
-                      controls
-                      preload="metadata"
-                      aria-label="Poslušaj svoju glasovnu poruku"
-                      (play)="prepareAudioPlayback()"
-                      (error)="audioPlaybackFailed()"
-                    ></audio>
-                  }
-                  <button
-                    type="button"
-                    class="voice-action"
-                    (click)="startRecording()"
-                    [disabled]="isUploading || requestingMic"
-                  >
-                    {{
-                      requestingMic
-                        ? 'Čekam dopuštenje za mikrofon…'
-                        : audioPreview
-                          ? 'Snimi ponovno'
-                          : 'Započni snimanje'
-                    }}
-                  </button>
-                }
-                @if (recordingError || playbackError) {
-                  <p role="alert" class="recording-error">{{ recordingError || playbackError }}</p>
-                }
-                @if (recordingWarning) {
-                  <p role="status" class="recording-warning">{{ recordingWarning }}</p>
-                }
-              </div>
-            }
-            @if (!recording && !requestingMic) {
+            <app-camera-capture
+              [kind]="uploadKind"
+              [disabled]="isUploading"
+              (activeChange)="cameraActive = $event"
+              (captured)="handleCaptured($event)"
+            />
+            <p class="quality-hint">
+              Za najbolju kvalitetu snimite običnom kamerom mobitela, a zatim odaberite original iz
+              galerije.
+            </p>
+            @if (!cameraActive) {
               <div
                 class="upload-dropzone"
                 role="button"
@@ -417,7 +369,7 @@
                   {{
                     files.length
                       ? 'Odabrano datoteka: ' + files.length
-                      : 'Odaberite datoteke ili ih povucite ovdje'
+                      : 'Odaberi original iz galerije'
                   }}
                 </div>
                 <div style="font-size: 12px; color: var(--muted); margin-top: 6px">
@@ -427,11 +379,26 @@
                   (click)="$event.stopPropagation()"
                   #fileInput
                   type="file"
-                  [multiple]="uploadKind !== 'audio'"
+                  multiple
                   [accept]="accept[uploadKind]"
                   style="display: none"
                   (change)="handleFiles(fileInput.files); fileInput.value = ''"
                 />
+              </div>
+            }
+            @if (mediaPreview && !cameraActive) {
+              <div class="upload-preview">
+                @if (uploadKind === 'video') {
+                  <video
+                    [src]="mediaPreview"
+                    controls
+                    playsinline
+                    preload="metadata"
+                    aria-label="Pregled odabranog videa"
+                  ></video>
+                } @else {
+                  <img [src]="mediaPreview" alt="Pregled odabrane fotografije" />
+                }
               </div>
             }
             @if (selectionError) {
@@ -615,10 +582,8 @@
             <div style="display: flex; justify-content: center">
               <button
                 (click)="uploadAll()"
-                [disabled]="!files.length || isUploading || recording || requestingMic"
-                [ngStyle]="
-                  btnStyle('primary', !files.length || isUploading || recording || requestingMic)
-                "
+                [disabled]="!files.length || isUploading || cameraActive"
+                [ngStyle]="btnStyle('primary', !files.length || isUploading || cameraActive)"
               >
                 {{
                   isUploading
@@ -627,9 +592,7 @@
                       ? 'Pokušaj ponovno'
                       : uploadKind === 'photo'
                         ? 'Pošalji fotografije'
-                        : uploadKind === 'video'
-                          ? 'Pošalji video'
-                          : 'Pošalji glasovnu poruku'
+                        : 'Pošalji video'
                 }}
               </button>
             </div>
@@ -782,12 +745,8 @@
                       />
                     } @else {
                       <span class="media-tile">
-                        <span class="media-tile-icon" aria-hidden="true">{{
-                          mediaKind(photo) === 'video' ? '▷' : '♪'
-                        }}</span>
-                        <strong>{{
-                          mediaKind(photo) === 'video' ? 'Video' : 'Glasovna poruka'
-                        }}</strong>
+                        <span class="media-tile-icon" aria-hidden="true">▷</span>
+                        <strong>Video</strong>
                         <small>{{ photo.guestName || 'Gost' }}</small>
                       </span>
                     }
@@ -858,21 +817,6 @@
               preload="metadata"
               aria-label="Video s događaja"
             ></video>
-          } @else if (mediaKind(lightbox) === 'audio') {
-            <div class="lightbox-voice">
-              <strong>Glasovna poruka · {{ lightbox.guestName || 'Gost' }}</strong>
-              <audio
-                [src]="lightbox.url"
-                controls
-                preload="metadata"
-                aria-label="Glasovna poruka"
-                (play)="prepareAudioPlayback()"
-                (error)="audioPlaybackFailed()"
-              ></audio>
-              @if (playbackError) {
-                <p role="alert" class="recording-error">{{ playbackError }}</p>
-              }
-            </div>
           } @else {
             <img
               [src]="lightbox.url"

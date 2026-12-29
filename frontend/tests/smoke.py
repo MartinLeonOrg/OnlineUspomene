@@ -80,7 +80,7 @@ def r2(route):
 with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH') or None,headless=True,args=['--no-sandbox','--disable-dev-shm-usage','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream'])
     page=browser.new_page(viewport={'width':1366,'height':900})
-    page.context.grant_permissions(['microphone'], origin=base)
+    page.context.grant_permissions(['camera','microphone'], origin=base)
     page.set_default_timeout(6000)
     expect.set_options(timeout=6000)
     errors=[]
@@ -116,34 +116,71 @@ with sync_playwright() as p:
     assert uploads==2 and presigns==3,(uploads,presigns)
     # Browser media upload, recording preview, and mixed gallery.
     fixtures = Path(__file__).resolve().parents[2] / 'backend/tests/fixtures'
+    # CDP can omit the body of disk-backed File uploads. Record the actual
+    # Blob passed to XMLHttpRequest.send in the test browser instead.
+    page.evaluate('''() => {
+        const send = XMLHttpRequest.prototype.send;
+        XMLHttpRequest.prototype.send = function(body) {
+            if (body instanceof Blob) window.__testUploadBlob = body;
+            return send.call(this, body);
+        };
+    }''')
+    def last_blob():
+        return base64.b64decode(page.evaluate('''async () => {
+            const bytes = new Uint8Array(await window.__testUploadBlob.arrayBuffer());
+            let text = '';
+            for (let i=0; i<bytes.length; i+=32768)
+                text += String.fromCharCode(...bytes.subarray(i,i+32768));
+            return btoa(text);
+        }'''))
     page.get_by_role('button',name='← Povratak').click()
     page.get_by_role('button',name='Dodaj video',exact=True).click()
     page.locator('input[type=file]').set_input_files(str(fixtures/'video.mp4'))
     with page.expect_request(lambda r:r.method=='POST' and r.url.endswith('/media/upload')) as video_request:
         page.get_by_role('button',name='Pošalji video').click()
     assert video_request.value.headers['content-type']=='video/mp4'
+    assert last_blob() == (fixtures/'video.mp4').read_bytes()
     expect(page.get_by_text('Vaše uspomene uspješno su dodane',exact=False)).to_be_visible()
     page.get_by_role('button',name='← Povratak').click()
-    page.get_by_role('button',name='Snimi glasovnu poruku').click()
-    page.get_by_role('button',name='Započni snimanje').click()
+    expect(page.get_by_role('button',name='Snimi glasovnu poruku')).to_have_count(0)
+    # Live camera uses the actual stream dimensions and leaves the guest in
+    # control of uploading. The fake device is only for local browser testing.
+    page.get_by_role('button',name='Dodaj fotografije',exact=True).click()
+    page.get_by_role('button',name='Fotografiraj kamerom').click()
+    page.wait_for_function("document.querySelector('.viewfinder')?.videoWidth > 0")
+    page.get_by_role('button',name='Snimi fotografiju',exact=True).click()
+    expect(page.locator('.upload-preview img')).to_be_visible(timeout=15000)
+    page.wait_for_function("document.querySelector('.upload-preview img')?.naturalWidth > 0")
+    assert page.locator('.viewfinder').evaluate('v => v.srcObject === null')
+    with page.expect_request(lambda r:r.method=='POST' and r.url.endswith('/upload') and not r.url.endswith('/media/upload')) as photo_request:
+        page.get_by_role('button',name='Pošalji fotografije').click()
+    assert photo_request.value.headers['content-type'].startswith('image/')
+    photo_bytes = last_blob()
+    assert len(photo_bytes) > 100
+    if os.environ.get('CAMERA_TEST_PHOTO'):
+        Path(os.environ['CAMERA_TEST_PHOTO']).write_bytes(photo_bytes)
+    expect(page.get_by_text('Vaše uspomene uspješno su dodane',exact=False)).to_be_visible()
+    page.get_by_role('button',name='← Povratak').click()
+    page.get_by_role('button',name='Dodaj video',exact=True).click()
+    page.get_by_role('button',name='Snimi video kamerom').click()
+    page.wait_for_function("document.querySelector('.viewfinder')?.videoWidth > 0")
+    page.get_by_role('button',name='Započni snimanje videa').click()
     expect(page.get_by_role('status').filter(has_text='Snimanje')).to_be_visible()
-    page.wait_for_function("document.querySelector('meter')?.value > 0")
-    page.wait_for_timeout(1200)
+    page.wait_for_timeout(1600)
     page.get_by_role('button',name='Zaustavi snimanje').click()
-    expect(page.locator('audio')).to_be_visible()
-    assert page.locator('audio').get_attribute('src').startswith('blob:')
-    # A visible player is not enough: verify the recorded file can actually
-    # play and that playback advances before sending any bytes.
-    page.wait_for_function("document.querySelector('audio')?.readyState >= 2")
-    page.locator('audio').evaluate("audio => audio.play()")
-    page.wait_for_function("document.querySelector('audio')?.currentTime > 0.1")
-    page.locator('audio').evaluate("audio => audio.pause()")
-    with page.expect_request(lambda r:r.method=='POST' and r.url.endswith('/media/upload')) as voice_request:
-        page.get_by_role('button',name='Pošalji glasovnu poruku').click()
-    assert voice_request.value.headers['content-type'].startswith('audio/')
-    assert len(voice_request.value.post_data_buffer or b'') > 100
-    if os.environ.get('VOICE_TEST_OUTPUT'):
-        Path(os.environ['VOICE_TEST_OUTPUT']).write_bytes(voice_request.value.post_data_buffer)
+    expect(page.locator('.upload-preview video[controls]')).to_be_visible(timeout=15000)
+    page.wait_for_function("document.querySelector('.upload-preview video')?.readyState >= 2")
+    assert page.locator('.viewfinder').evaluate('v => v.srcObject === null')
+    page.locator('.upload-preview video').evaluate('v => v.play()')
+    page.wait_for_function("document.querySelector('.upload-preview video')?.currentTime > 0.1")
+    page.locator('.upload-preview video').evaluate('v => v.pause()')
+    with page.expect_request(lambda r:r.method=='POST' and r.url.endswith('/media/upload')) as camera_video_request:
+        page.get_by_role('button',name='Pošalji video').click()
+    assert camera_video_request.value.headers['content-type'] in ('video/mp4','video/webm')
+    camera_video_bytes = last_blob()
+    assert len(camera_video_bytes) > 100
+    if os.environ.get('CAMERA_TEST_VIDEO'):
+        Path(os.environ['CAMERA_TEST_VIDEO']).write_bytes(camera_video_bytes)
     expect(page.get_by_text('Vaše uspomene uspješno su dodane',exact=False)).to_be_visible()
     photos.extend([
         dict(photos[0],id=3,key='events/1/videos/test.mp4',url='https://mock-r2.test/video.mp4',mediaType='video'),
@@ -155,11 +192,11 @@ with sync_playwright() as p:
     page.locator('.guest-photo').click()
     expect(page.locator('video[controls]')).to_be_visible()
     page.get_by_role('button',name='Zatvori pregled uspomene').click()
-    page.get_by_role('button',name='Glasovne poruke',exact=True).click()
-    expect(page.locator('.guest-photo')).to_have_count(1)
-    page.locator('.guest-photo').click()
-    expect(page.locator('audio[controls]')).to_be_visible()
-    print('video and microphone upload, mixed gallery passed',flush=True)
+    expect(page.get_by_role('button',name='Glasovne poruke',exact=True)).to_have_count(0)
+    page.get_by_role('button',name='Sve',exact=True).click()
+    expect(page.locator('.guest-photo')).to_have_count(2)
+    expect(page.locator('audio[controls]')).to_have_count(0)
+    print('original video, live photo/video camera, guest audio hidden passed',flush=True)
     page.goto(base+'/e/inactive')
     expect(page.get_by_text('Ova stranica trenutno nije aktivna',exact=False)).to_be_visible()
     page.goto(base+'/e/unknown')

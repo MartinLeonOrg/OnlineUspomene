@@ -1,0 +1,59 @@
+<div class="camera-capture">
+  @if (!active) {
+    <button type="button" class="camera-open" [disabled]="disabled" (click)="open()">
+      {{ kind === 'photo' ? 'Fotografiraj kamerom' : 'Snimi video kamerom' }}
+    </button>
+  }
+  <video
+    #viewfinder
+    class="viewfinder"
+    [hidden]="!active"
+    autoplay
+    muted
+    playsinline
+    aria-label="Prikaz kamere uživo"
+    (loadedmetadata)="updateResolution()"
+    (resize)="updateResolution()"
+  ></video>
+  @if (active) {
+    <div class="camera-controls">
+      @if (opening) {
+        <p role="status">Otvaram kameru…</p>
+      } @else if (resolution) {
+        <p class="camera-quality">
+          Kamera: {{ resolution }} px
+          @if (kind === 'video') {
+            · do {{ maxSeconds }} s
+          }
+        </p>
+      }
+      @if (recording) {
+        <p role="status" class="camera-recording">● Snimanje · {{ time }} / 1:00</p>
+        <button type="button" class="camera-open" [disabled]="finishing" (click)="stopVideo()">
+          {{ finishing ? 'Spremam snimku…' : 'Zaustavi snimanje' }}
+        </button>
+      } @else {
+        <button
+          type="button"
+          class="camera-open"
+          [disabled]="!ready || opening || takingPhoto"
+          (click)="kind === 'photo' ? takePhoto() : startVideo()"
+        >
+          {{ kind === 'photo' ? 'Snimi fotografiju' : 'Započni snimanje videa' }}
+        </button>
+        <button
+          type="button"
+          class="camera-secondary"
+          [disabled]="opening || takingPhoto"
+          (click)="switchCamera()"
+        >
+          Promijeni kameru
+        </button>
+      }
+      <button type="button" class="camera-secondary" (click)="close()">Odustani od kamere</button>
+    </div>
+  }
+  @if (error) {
+    <p class="camera-error" role="alert">{{ error }}</p>
+  }
+</div>

@@ -76,7 +76,7 @@ export class UploadService {
       ['image/heic', 'image/heif'].includes(file.type.toLowerCase())
     ) {
       const { default: heic2any } = await import('heic2any');
-      const result = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.88 });
+      const result = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.96 });
       const blob = Array.isArray(result) ? result[0] : result;
       return new File([blob], file.name.replace(/\.(heic|heif)$/i, '.jpg'), { type: 'image/jpeg' });
     }

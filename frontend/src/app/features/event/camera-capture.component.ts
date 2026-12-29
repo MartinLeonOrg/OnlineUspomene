@@ -1,0 +1,323 @@
+import {
+  Component,
+  ElementRef,
+  EventEmitter,
+  Input,
+  NgZone,
+  OnDestroy,
+  Output,
+  ViewChild,
+  inject,
+} from '@angular/core';
+import { MEDIA_LIMITS } from '../../core/upload.service';
+
+export type CaptureKind = 'photo' | 'video';
+const MAX_SECONDS = 60;
+const VIDEO_BITRATE = 8_000_000;
+const AUDIO_BITRATE = 128_000;
+const PHOTO_QUALITY = 0.98;
+type StillCapture = new (track: MediaStreamTrack) => { takePhoto(): Promise<Blob> };
+
+function videoRecorder(stream: MediaStream, player: HTMLVideoElement) {
+  const appleMobile =
+    /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const h264 = 'video/mp4;codecs=avc1.42E028,mp4a.40.2';
+  const formats = appleMobile
+    ? [h264, 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm']
+    : [h264, 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
+  const bits = { videoBitsPerSecond: VIDEO_BITRATE, audioBitsPerSecond: AUDIO_BITRATE };
+  for (const mimeType of formats) {
+    if (!MediaRecorder.isTypeSupported(mimeType) || !player.canPlayType(mimeType)) continue;
+    try {
+      return new MediaRecorder(stream, { mimeType, ...bits });
+    } catch {
+      // Reported support does not guarantee that the current device can encode it.
+    }
+  }
+  throw new Error(
+    'Preglednik nema podržan format snimanja. Snimite video običnom kamerom mobitela.'
+  );
+}
+
+@Component({
+  selector: 'app-camera-capture',
+  standalone: true,
+  templateUrl: './camera-capture.component.html',
+  styleUrl: './camera-capture.component.scss',
+})
+export class CameraCaptureComponent implements OnDestroy {
+  @Input({ required: true }) kind: CaptureKind = 'photo';
+  @Input() disabled = false;
+  @Output() activeChange = new EventEmitter<boolean>();
+  @Output() captured = new EventEmitter<File>();
+  @ViewChild('viewfinder', { static: true }) private viewfinder!: ElementRef<HTMLVideoElement>;
+
+  private readonly zone = inject(NgZone);
+  private stream?: MediaStream;
+  private recorder?: MediaRecorder;
+  private timer?: ReturnType<typeof setInterval>;
+  private attempt = 0;
+  active = false;
+  opening = false;
+  ready = false;
+  takingPhoto = false;
+  recording = false;
+  finishing = false;
+  facing: 'environment' | 'user' = 'environment';
+  seconds = 0;
+  resolution = '';
+  error = '';
+  readonly maxSeconds = MAX_SECONDS;
+
+  get time() {
+    return Math.floor(this.seconds / 60) + ':' + String(this.seconds % 60).padStart(2, '0');
+  }
+
+  updateResolution() {
+    const video = this.viewfinder.nativeElement;
+    if (!this.stream || !video.videoWidth || !video.videoHeight) return;
+    this.ready = true;
+    this.resolution = video.videoWidth + ' × ' + video.videoHeight;
+  }
+
+  private release() {
+    this.attempt++;
+    clearInterval(this.timer);
+    this.timer = undefined;
+    if (this.recorder) {
+      this.recorder.ondataavailable = null;
+      this.recorder.onstop = null;
+      this.recorder.onerror = null;
+      if (this.recorder.state !== 'inactive') this.recorder.stop();
+    }
+    this.recorder = undefined;
+    this.stream?.getTracks().forEach((track) => {
+      track.onended = null;
+      track.stop();
+    });
+    this.stream = undefined;
+    const player = this.viewfinder?.nativeElement;
+    if (player) {
+      player.pause();
+      player.srcObject = null;
+    }
+    this.opening = false;
+    this.ready = false;
+    this.recording = false;
+    this.finishing = false;
+    this.takingPhoto = false;
+    this.seconds = 0;
+    this.resolution = '';
+  }
+
+  close() {
+    this.release();
+    this.active = false;
+    this.error = '';
+    this.activeChange.emit(false);
+  }
+
+  ngOnDestroy() {
+    this.release();
+  }
+
+  async open() {
+    if (this.disabled || this.opening || this.recording || this.takingPhoto || this.finishing)
+      return;
+    this.release();
+    this.error = '';
+    if (
+      !navigator.mediaDevices?.getUserMedia ||
+      (this.kind === 'video' && typeof MediaRecorder === 'undefined')
+    ) {
+      this.error =
+        'Kamera nije podržana u ovom pregledniku. Snimite običnom kamerom mobitela pa odaberite datoteku.';
+      return;
+    }
+    this.active = true;
+    this.activeChange.emit(true);
+    this.opening = true;
+    const attempt = this.attempt;
+    try {
+      const photo = this.kind === 'photo';
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: this.facing },
+          width: { ideal: photo ? 3840 : 1920 },
+          height: { ideal: photo ? 2160 : 1080 },
+          ...(photo ? {} : { frameRate: { ideal: 30, max: 30 } }),
+        },
+        audio: !photo,
+      });
+      if (attempt !== this.attempt) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      this.stream = stream;
+      if (!stream.getVideoTracks().length || (!photo && !stream.getAudioTracks().length))
+        throw new Error('Kamera ili mikrofon nisu dostupni.');
+      const actualFacing = stream.getVideoTracks()[0].getSettings().facingMode;
+      if (actualFacing === 'user' || actualFacing === 'environment') this.facing = actualFacing;
+      for (const track of stream.getTracks()) {
+        track.onended = () =>
+          this.zone.run(() => {
+            if (attempt !== this.attempt) return;
+            this.close();
+            this.error =
+              'Kamera ili mikrofon su prekinuti. Pokušajte ponovno ili koristite običnu kameru.';
+          });
+      }
+      const player = this.viewfinder.nativeElement;
+      player.muted = true;
+      player.srcObject = stream;
+      await player.play();
+      if (attempt !== this.attempt) return;
+      this.updateResolution();
+    } catch {
+      if (attempt === this.attempt) {
+        this.close();
+        this.error =
+          'Kamera ili mikrofon nisu dostupni. Dopustite pristup ili snimite običnom kamerom mobitela.';
+      }
+    } finally {
+      if (attempt === this.attempt) this.opening = false;
+    }
+  }
+
+  switchCamera() {
+    if (!this.active || this.opening || this.recording || this.finishing || this.takingPhoto)
+      return;
+    this.facing = this.facing === 'environment' ? 'user' : 'environment';
+    void this.open();
+  }
+
+  private acceptCapture(blob: Blob, name: string) {
+    const type = blob.type.split(';')[0].trim().toLowerCase();
+    const file = new File([blob], name, { type });
+    this.close();
+    this.captured.emit(file);
+  }
+
+  async takePhoto() {
+    if (!this.ready || this.kind !== 'photo' || this.disabled || this.takingPhoto) return;
+    this.error = '';
+    this.takingPhoto = true;
+    const attempt = this.attempt;
+    try {
+      const Capture = (window as Window & { ImageCapture?: StillCapture }).ImageCapture;
+      const track = this.stream?.getVideoTracks()[0];
+      let blob: Blob | null = null;
+      // Use the device's still-image capture when it is implemented, otherwise
+      // retain the full actual camera stream dimensions (no thumbnail scaling).
+      if (Capture && track) {
+        try {
+          const still = await new Capture(track).takePhoto();
+          if (
+            ['image/jpeg', 'image/png', 'image/webp'].includes(still.type) &&
+            still.size <= MEDIA_LIMITS.photo
+          )
+            blob = still;
+        } catch {
+          /* the browser may advertise ImageCapture without supporting takePhoto */
+        }
+      }
+      if (attempt !== this.attempt) return;
+      if (!blob) {
+        const video = this.viewfinder.nativeElement;
+        const canvas = document.createElement('canvas');
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        const ctx = canvas.getContext('2d');
+        if (!ctx || !canvas.width || !canvas.height) throw new Error('Kamera još nije spremna.');
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        blob = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob(resolve, 'image/jpeg', PHOTO_QUALITY)
+        );
+      }
+      if (attempt !== this.attempt) return;
+      if (!blob?.size || blob.size > MEDIA_LIMITS.photo)
+        throw new Error('Fotografija je prevelika ili nije spremljena.');
+      const extension =
+        blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
+      this.acceptCapture(blob, 'fotografija-' + Date.now() + '.' + extension);
+    } catch {
+      if (attempt === this.attempt)
+        this.error = 'Fotografija nije spremljena. Pokušajte ponovno ili koristite običnu kameru.';
+    } finally {
+      if (attempt === this.attempt) this.takingPhoto = false;
+    }
+  }
+
+  startVideo() {
+    if (!this.ready || !this.stream || this.kind !== 'video' || this.recording || this.disabled)
+      return;
+    this.error = '';
+    const attempt = this.attempt;
+    try {
+      const recorder = videoRecorder(this.stream, this.viewfinder.nativeElement);
+      this.recorder = recorder;
+      const chunks: Blob[] = [];
+      let bytes = 0;
+      let oversized = false;
+      recorder.ondataavailable = (event) => {
+        if (attempt !== this.attempt || !event.data.size) return;
+        bytes += event.data.size;
+        if (bytes > MEDIA_LIMITS.video) {
+          oversized = true;
+          this.zone.run(() => this.stopVideo());
+          return;
+        }
+        chunks.push(event.data);
+        // Leave headroom for the final delayed chunk. Never truncate the file.
+        if (bytes >= MEDIA_LIMITS.video - 4 * 1024 * 1024) this.zone.run(() => this.stopVideo());
+      };
+      recorder.onerror = () =>
+        this.zone.run(() => {
+          if (attempt !== this.attempt) return;
+          this.close();
+          this.error = 'Snimanje nije uspjelo. Snimite video običnom kamerom mobitela.';
+        });
+      recorder.onstop = () =>
+        this.zone.run(() => {
+          if (attempt !== this.attempt) return;
+          const type = (chunks[0]?.type || recorder.mimeType || '')
+            .split(';')[0]
+            .trim()
+            .toLowerCase();
+          if (oversized || !bytes || !['video/mp4', 'video/webm'].includes(type)) {
+            this.close();
+            this.error = oversized
+              ? 'Video prelazi ograničenje od 75 MB. Snimite kraći video.'
+              : 'Video nije ispravno spremljen. Snimite ga običnom kamerom mobitela.';
+            return;
+          }
+          const blob = new Blob(chunks, { type });
+          this.acceptCapture(
+            blob,
+            'video-' + Date.now() + (type === 'video/mp4' ? '.mp4' : '.webm')
+          );
+        });
+      recorder.start(1000);
+      this.recording = true;
+      this.seconds = 0;
+      const started = Date.now();
+      this.timer = setInterval(() => {
+        this.seconds = Math.min(MAX_SECONDS, Math.floor((Date.now() - started) / 1000));
+        if (this.seconds >= MAX_SECONDS) this.stopVideo();
+      }, 200);
+    } catch {
+      this.close();
+      this.error =
+        'Snimanje videa nije dostupno. Snimite ga običnom kamerom mobitela i učitajte original.';
+    }
+  }
+
+  stopVideo() {
+    if (this.recorder?.state === 'recording') {
+      this.finishing = true;
+      clearInterval(this.timer);
+      this.recorder.stop();
+    }
+  }
+}

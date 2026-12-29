@@ -150,21 +150,26 @@ Sada su dostupne zajedničke naredbe iz korijena projekta:
 
 Pravila su u `frontend/eslint.config.mjs`, `backend/eslint.config.mjs` i zajedničkom `.prettierrc.json`. ESLint 9 je odabran zbog kompatibilnosti s Angular ESLint 20. Generirane datoteke, SQL migracije, i Python smoke test nisu u ESLint/Prettier opsegu. Browser smoke test ostaje odvojena provjera nakon builda (vidi korak 1).
 
-## Videozapisi i glasovne poruke
+## Fotografije i videozapisi
 
-Angular gostima nudi zaseban upload fotografija, videozapisa i glasovnih poruka. Snimanje koristi mikrofon preglednika (HTTPS ili localhost), s lokalnim pregledom prije slanja i ograničenjem snimanja na približno dvije minute. Datoteka se ne šalje automatski.
+Angular gostima nudi zaseban upload fotografija i videozapisa. Glasovne poruke su privremeno uklonjene iz korisničkog sučelja i galerije gostiju; postojeće audio datoteke ostaju dostupne administratoru, a njihova backend podrška ostaje neizmijenjena.
+
+Odabir iz galerije šalje dobivenu datoteku bez transkodiranja ili smanjivanja rezolucije; HEIC se po potrebi konvertira u JPEG (kvaliteta 0.96). Za najbolju kvalitetu preporučujemo običnu kameru mobitela i odabir iz galerije. Vlastita kamera u aplikaciji zahtijeva HTTPS (ili localhost) i dopuštenje uređaja:
+- Fotografija: traži se rezolucija do 3840 × 2160, koristi se nativni snimak ako je podržan, inače puna stvarna rezolucija kamere uz JPEG kvalitetu 0.98.
+- Video: cilj 1920 × 1080, 30 fps, 8 Mbps video i 128 kbps audio; trajanje snimanja do 60 sekundi, uz ograničenje od 75 MiB. Stvarne parametre određuje uređaj/preglednik, a datoteka se ne šalje automatski. Ako snimanje nije dostupno, preporučuje se obična kamera mobitela.
+- Pregled prije slanja i odabir prednje/stražnje kamere dostupni su kada ih preglednik i uređaj podržavaju.
 
 | Vrsta | Formati | Maksimum po datoteci |
 | --- | --- | ---: |
 | Fotografija | JPG, PNG, WEBP, HEIC (konverzija u JPG) | 25 MiB |
 | Video | MP4, MOV, WEBM | 75 MiB |
-| Glasovna poruka | WEBM/Opus, MP4/M4A, OGG | 10 MiB |
+| Audio (zadržana backend podrška; nije ponuđeno gostima) | WEBM/Opus, MP4/M4A, OGG | 10 MiB |
 
 Ukupna kvota događaja, statusi, sigurnosna rezervacija, batch limit i brisanje zajednički su za sve vrste medija. Nema nove SQL migracije: postojeća tablica `photos` već ima `content_type` i `file_size`. API iz MIME tipa izvodi `mediaType` (photo/video/audio), a R2 ključevi novih medija koriste `events/<id>/videos/` ili `events/<id>/audio/`. I dalje se čuva originalni sadržaj i metapodaci. Nazivi internih polja i admin DELETE ruta ostaju radi kompatibilnosti.
 
 - `GET /events/:slug/media` i `POST /events/:slug/media/upload` podržavaju sve vrste; stari `/photos` i `/upload` ostaju samo za fotografije.
 - Admin koristi postojeće rute s `?includeMedia=1` za popis svih medija i nedavne uspomene; ukupne statistike uključuju sve vrste.
-- Najprije objavi novi Worker (`npx wrangler deploy --dry-run --keep-vars`, zatim `npx wrangler deploy --keep-vars`), potom testiraj lokalni Angular i objavi ga na Netlifyju. Stari Angular ostaje kompatibilan tijekom prijelaza.
+- Ako Worker s multimedijskom podrškom još nije objavljen, objavi ga prije Angulara. Izmjene kamere i privremeno skrivanje glasovnih poruka isključivo su frontend promjena; već objavljeni Worker ne treba ponovno deployati.
 - Backend provjerava MIME, osnovne potpise spremnika datoteka, veličinu i zajedničku kvotu. Ne provodi dekodiranje, transkodiranje, analizu streamova ili provjeru trajanja audio/video datoteke. Podrška za reprodukciju ovisi o pregledniku i kodeku (posebno MOV/HEVC s iPhonea). Ako reprodukcija ne radi, dostupan je link na originalnu datoteku.
 - Javne R2 adrese ostaju kao u prethodnoj verziji. Zabrana prikaza u galeriji nije isto što i opoziv javne adrese; privatni R2 i autentificirano posluživanje medija ostaju sljedeći sigurnosni korak.
 
