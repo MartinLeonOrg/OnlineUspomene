@@ -60,7 +60,7 @@ def api(route):
         if fail_first:
             fail_first=False;return fulfill(route,{'error':'Test failure'},500)
         uploads+=1;return fulfill(route,{'id':uploads+1,'key':'events/1/photos/test.png'},201)
-    if p.startswith('/events/') and p.endswith('/photos') and m=='GET':
+    if p.startswith('/events/') and (p.endswith('/photos') or p.endswith('/media')) and m=='GET':
         return fulfill(route,photos)
     return fulfill(route,{'error':'Nije pronađeno'},404)
 def r2(route):
@@ -70,11 +70,17 @@ def r2(route):
         if fail_first:
             fail_first=False;return fulfill(route,{},500)
         return fulfill(route,{})
+    fixture_dir = Path(__file__).resolve().parents[2] / 'backend/tests/fixtures'
+    if route.request.url.endswith('video.mp4'):
+        return fulfill(route,(fixture_dir/'video.mp4').read_bytes(),content_type='video/mp4')
+    if route.request.url.endswith('voice.webm'):
+        return fulfill(route,(fixture_dir/'voice.webm').read_bytes(),content_type='audio/webm')
     return fulfill(route,png,content_type='image/png')
 
 with sync_playwright() as p:
-    browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH') or None,headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
+    browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH') or None,headless=True,args=['--no-sandbox','--disable-dev-shm-usage','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream'])
     page=browser.new_page(viewport={'width':1366,'height':900})
+    page.context.grant_permissions(['microphone'], origin=base)
     page.set_default_timeout(6000)
     expect.set_options(timeout=6000)
     errors=[]
@@ -91,7 +97,7 @@ with sync_playwright() as p:
     page.get_by_placeholder('Vaše ime ili nadimak').fill('Test gost')
     page.get_by_role('button',name='Nastavi').click()
     expect(page.get_by_text('Ana & Marko',exact=True)).to_be_visible()
-    page.get_by_role('button',name='Galerija fotografija').click()
+    page.get_by_role('button',name='Galerija uspomena').click()
     expect(page.get_by_alt_text('Fotografija s događaja')).to_be_visible()
     page.get_by_alt_text('Fotografija s događaja').click()
     expect(page.get_by_text('test.png')).to_be_visible()
@@ -106,8 +112,44 @@ with sync_playwright() as p:
     page.get_by_role('button',name='Pošalji fotografije').click()
     expect(page.get_by_role('alert')).to_contain_text('1 od 2')
     page.get_by_role('button',name='Pokušaj ponovno').click()
-    expect(page.get_by_text('Vaše fotografije uspješno su dodane',exact=False)).to_be_visible()
+    expect(page.get_by_text('Vaše uspomene uspješno su dodane',exact=False)).to_be_visible()
     assert uploads==2 and presigns==3,(uploads,presigns)
+    # Browser media upload, recording preview, and mixed gallery.
+    fixtures = Path(__file__).resolve().parents[2] / 'backend/tests/fixtures'
+    page.get_by_role('button',name='← Povratak').click()
+    page.get_by_role('button',name='Dodaj video',exact=True).click()
+    page.locator('input[type=file]').set_input_files(str(fixtures/'video.mp4'))
+    with page.expect_request(lambda r:r.method=='POST' and r.url.endswith('/media/upload')) as video_request:
+        page.get_by_role('button',name='Pošalji video').click()
+    assert video_request.value.headers['content-type']=='video/mp4'
+    expect(page.get_by_text('Vaše uspomene uspješno su dodane',exact=False)).to_be_visible()
+    page.get_by_role('button',name='← Povratak').click()
+    page.get_by_role('button',name='Snimi glasovnu poruku').click()
+    page.get_by_role('button',name='Započni snimanje').click()
+    expect(page.get_by_role('status').filter(has_text='Snimanje')).to_be_visible()
+    page.wait_for_timeout(1200)
+    page.get_by_role('button',name='Zaustavi snimanje').click()
+    expect(page.locator('audio')).to_be_visible()
+    assert page.locator('audio').get_attribute('src').startswith('blob:')
+    with page.expect_request(lambda r:r.method=='POST' and r.url.endswith('/media/upload')) as voice_request:
+        page.get_by_role('button',name='Pošalji glasovnu poruku').click()
+    assert voice_request.value.headers['content-type'].startswith('audio/')
+    expect(page.get_by_text('Vaše uspomene uspješno su dodane',exact=False)).to_be_visible()
+    photos.extend([
+        dict(photos[0],id=3,key='events/1/videos/test.mp4',url='https://mock-r2.test/video.mp4',mediaType='video'),
+        dict(photos[0],id=4,key='events/1/audio/test.webm',url='https://mock-r2.test/voice.webm',mediaType='audio')
+    ])
+    page.get_by_role('button',name='Otvori galeriju').click()
+    page.get_by_role('button',name='Video',exact=True).click()
+    expect(page.locator('.guest-photo')).to_have_count(1)
+    page.locator('.guest-photo').click()
+    expect(page.locator('video[controls]')).to_be_visible()
+    page.get_by_role('button',name='Zatvori pregled uspomene').click()
+    page.get_by_role('button',name='Glasovne poruke',exact=True).click()
+    expect(page.locator('.guest-photo')).to_have_count(1)
+    page.locator('.guest-photo').click()
+    expect(page.locator('audio[controls]')).to_be_visible()
+    print('video and microphone upload, mixed gallery passed',flush=True)
     page.goto(base+'/e/inactive')
     expect(page.get_by_text('Ova stranica trenutno nije aktivna',exact=False)).to_be_visible()
     page.goto(base+'/e/unknown')
@@ -142,9 +184,11 @@ with sync_playwright() as p:
     expect(page.get_by_text('https://onlineuspomene.netlify.app/e/new-code')).to_be_visible()
     print('QR passed',flush=True)
     page.locator('.modal-close').click()
-    page.locator('.sidebar-item').filter(has_text='Fotografije').click()
+    page.locator('.sidebar-item').filter(has_text='Uspomene').click()
     page.get_by_role('button',name='Ana & Marko',exact=False).click()
-    expect(page.get_by_text('Test gost',exact=True)).to_be_visible()
+    expect(page.get_by_text('Test gost',exact=True).first).to_be_visible()
+    expect(page.locator('.gallery-large-card video[controls]')).to_be_visible()
+    expect(page.locator('.gallery-large-card audio[controls]')).to_be_visible()
     print('photo folders passed',flush=True)
     page.locator('.sidebar-item').filter(has_text='Gosti').click()
     page.locator('select').select_option('1')

@@ -6,6 +6,12 @@ const TYPES = new Map([
   ['image/jpeg', '.jpg'],
   ['image/png', '.png'],
   ['image/webp', '.webp'],
+  ['video/mp4', '.mp4'],
+  ['video/quicktime', '.mov'],
+  ['video/webm', '.webm'],
+  ['audio/webm', '.webm'],
+  ['audio/mp4', '.m4a'],
+  ['audio/ogg', '.ogg'],
 ]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -23,9 +29,9 @@ function readText(request, header, max, required = false) {
   try {
     value = decodeURIComponent(request.headers.get(header) || '').trim();
   } catch {
-    throw new Error('Neispravni podaci fotografije.');
+    throw new Error('Neispravni podaci datoteke.');
   }
-  if (value.length > max || (required && !value)) throw new Error('Neispravni podaci fotografije.');
+  if (value.length > max || (required && !value)) throw new Error('Neispravni podaci datoteke.');
   return value || null;
 }
 
@@ -39,6 +45,39 @@ export function signature(bytes) {
   )
     return 'image/webp';
   return null;
+}
+
+export function mediaKind(type) {
+  if (type?.startsWith('video/')) return 'video';
+  if (type?.startsWith('audio/')) return 'audio';
+  return 'photo';
+}
+
+const LIMITS = { photo: MAX_FILE_BYTES, video: 75 * 1024 * 1024, audio: 10 * 1024 * 1024 };
+const FOLDERS = { photo: 'photos', video: 'videos', audio: 'audio' };
+
+// Container signature checks only. Audio and video tracks can share a container;
+// these checks do not decode tracks or guarantee codec compatibility.
+function matchesFormat(bytes, type) {
+  if (mediaKind(type) === 'photo') return signature(bytes) === type;
+  const ascii = String.fromCharCode(...bytes);
+  if (type.endsWith('/webm'))
+    return (
+      [0x1a, 0x45, 0xdf, 0xa3].every((v, i) => bytes[i] === v) && /\x42\x82[\x84]webm/.test(ascii)
+    );
+  if (type === 'audio/ogg')
+    return ascii.startsWith('OggS') && (ascii.includes('OpusHead') || ascii.includes('vorbis'));
+  if (['video/mp4', 'video/quicktime', 'audio/mp4'].includes(type)) {
+    if (ascii.slice(4, 8) !== 'ftyp' || bytes.length < 16) return false;
+    const boxSize = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0);
+    const brand = ascii.slice(8, 12);
+    return (
+      boxSize >= 16 &&
+      boxSize <= bytes.length &&
+      /^(isom|iso[2-9]|mp4[12]|avc1|dash|M4[AVB] |qt {2}|MSNV|3gp[456])$/.test(brand)
+    );
+  }
+  return false;
 }
 
 async function currentEvent(db, slug) {
@@ -81,7 +120,7 @@ async function streamToR2(env, reader, initial, size, key, contentType) {
           return;
         }
         received += part.value.byteLength;
-        if (received > size) throw new Error('Fotografija je veća od najavljene.');
+        if (received > size) throw new Error('Datoteka je veća od najavljene.');
         controller.enqueue(part.value);
       } catch (error) {
         controller.error(error);
@@ -105,11 +144,11 @@ async function streamToR2(env, reader, initial, size, key, contentType) {
     piped.status !== 'fulfilled' ||
     stored.value?.size !== size
   ) {
-    throw new Error('Fotografija nije ispravno spremljena u R2.');
+    throw new Error('Datoteka nije ispravno spremljena u R2.');
   }
 }
 
-export async function uploadPhoto(request, env, slug, jsonResponse) {
+export async function uploadPhoto(request, env, slug, jsonResponse, allowMedia = false) {
   const db = env.online_uspomene_db;
   const fail = (error, status) => jsonResponse(request, { error }, status);
   const event = await currentEvent(db, slug);
@@ -117,16 +156,20 @@ export async function uploadPhoto(request, env, slug, jsonResponse) {
   if (!isAvailable(event)) return fail('Događaj nije aktivan ili je galerija istekla.', 403);
 
   const type = (request.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
-  if (!TYPES.has(type))
+  const kind = mediaKind(type);
+  const limit = LIMITS[kind];
+  if (!TYPES.has(type) || (!allowMedia && kind !== 'photo'))
     return fail(
-      'Dozvoljene su JPG, PNG i WEBP fotografije. HEIC se konvertira prije uploada.',
+      allowMedia
+        ? 'Format datoteke nije podržan.'
+        : 'Dozvoljene su JPG, PNG i WEBP fotografije. HEIC se konvertira prije uploada.',
       415
     );
   const header = request.headers.get('Content-Length');
-  if (!header || !/^\d+$/.test(header)) return fail('Nedostaje veličina fotografije.', 411);
+  if (!header || !/^\d+$/.test(header)) return fail('Nedostaje veličina datoteke.', 411);
   const size = Number(header);
-  if (!Number.isSafeInteger(size) || size < 12 || size > MAX_FILE_BYTES)
-    return fail('Fotografija mora biti manja ili jednaka 25 MB.', 413);
+  if (!Number.isSafeInteger(size) || size < 12 || size > limit)
+    return fail('Datoteka mora biti manja ili jednaka ' + limit / 1024 ** 2 + ' MB.', 413);
   const uploadId = request.headers.get('X-Upload-Id')?.toLowerCase() || '';
   const batchId = request.headers.get('X-Upload-Batch')?.toLowerCase() || '';
   if (!UUID.test(uploadId) || !UUID.test(batchId))
@@ -142,12 +185,12 @@ export async function uploadPhoto(request, env, slug, jsonResponse) {
   const previous = await existingUpload(db, uploadId, event.id);
   if (previous?.upload_state === 'ready')
     return jsonResponse(request, { id: previous.id, key: previous.r2_key, status: 'pending' }, 200);
-  if (previous) return fail('Fotografija se već obrađuje. Pokušajte kasnije.', 409);
+  if (previous) return fail('Datoteka se već obrađuje. Pokušajte kasnije.', 409);
 
   const reader = request.body?.getReader();
-  if (!reader) return fail('Nedostaje fotografija.', 400);
+  if (!reader) return fail('Nedostaje datoteka.', 400);
   const initial = [];
-  const prefix = new Uint8Array(12);
+  const prefix = new Uint8Array(kind === 'photo' ? 12 : Math.min(size, 4096));
   let filled = 0;
   let initialBytes = 0;
   try {
@@ -163,14 +206,14 @@ export async function uploadPhoto(request, env, slug, jsonResponse) {
     }
   } catch {
     await discard(reader);
-    return fail('Neispravan sadržaj fotografije.', 400);
+    return fail('Neispravan sadržaj datoteke.', 400);
   }
-  if (filled < prefix.length || signature(prefix) !== type) {
+  if (filled < prefix.length || !matchesFormat(prefix, type)) {
     await discard(reader);
-    return fail('Sadržaj datoteke ne odgovara deklariranom formatu fotografije.', 415);
+    return fail('Sadržaj datoteke ne odgovara deklariranom formatu.', 415);
   }
 
-  const key = `events/${event.id}/photos/${uploadId}${TYPES.get(type)}`;
+  const key = `events/${event.id}/${FOLDERS[kind]}/${uploadId}${TYPES.get(type)}`;
   let reservation;
   try {
     // One conditional SQL write reserves bytes and a batch slot atomically.
@@ -217,7 +260,7 @@ export async function uploadPhoto(request, env, slug, jsonResponse) {
         { id: repeated.id, key: repeated.r2_key, status: 'pending' },
         200
       );
-    if (repeated) return fail('Fotografija se već obrađuje.', 409);
+    if (repeated) return fail('Datoteka se već obrađuje.', 409);
     const fresh = await currentEvent(db, slug);
     if (!fresh || !isAvailable(fresh))
       return fail('Događaj nije aktivan ili je galerija istekla.', 403);
@@ -230,9 +273,9 @@ export async function uploadPhoto(request, env, slug, jsonResponse) {
       .bind(batchId, event.id)
       .first();
     if (Number(usage?.unknown) > 0)
-      return fail('Nedostaju veličine postojećih fotografija. Kontaktirajte administratora.', 409);
+      return fail('Nedostaju veličine postojećih datoteka. Kontaktirajte administratora.', 409);
     if (Number(usage?.batch_count) >= MAX_BATCH)
-      return fail('Odjednom je dozvoljeno najviše 10 fotografija.', 413);
+      return fail('Odjednom je dozvoljeno najviše 10 datoteka.', 413);
     if (Number(usage?.total) + size > fresh.storage_limit_bytes)
       return fail('Događaj je dosegao ograničenje prostora.', 413);
     return fail('Upload nije moguće rezervirati. Pokušajte ponovno.', 409);
@@ -266,6 +309,6 @@ export async function uploadPhoto(request, env, slug, jsonResponse) {
       console.error('Upload cleanup requires review', cleanupError);
     }
     await discard(reader);
-    return fail('Fotografija nije uspješno spremljena. Pokušajte ponovno.', 500);
+    return fail('Datoteka nije uspješno spremljena. Pokušajte ponovno.', 500);
   }
 }

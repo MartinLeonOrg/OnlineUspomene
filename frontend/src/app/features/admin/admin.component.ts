@@ -9,6 +9,7 @@ import {
   GuestPayload,
   Photo,
   RecentPhoto,
+  mediaKind,
 } from '../../core/models';
 import {
   StatCardComponent,
@@ -58,6 +59,7 @@ export class AdminComponent implements OnDestroy {
   authError = '';
   stats = emptyStats();
   events: EventSummary[] = [];
+  readonly mediaKind = mediaKind;
   recentPhotos: RecentPhoto[] = [];
   allPhotos: Photo[] = [];
   guests: Guest[] = [];
@@ -95,7 +97,7 @@ export class AdminComponent implements OnDestroy {
     return {
       dashboard: 'Dashboard',
       events: 'Događaji',
-      photos: 'Fotografije',
+      photos: 'Uspomene',
       guests: 'Gosti',
       qr: 'QR kodovi',
     }[this.activePage];
@@ -255,7 +257,7 @@ export class AdminComponent implements OnDestroy {
     });
   }
   handleDeleteEvent(event: EventSummary) {
-    if (!confirm('Obrisati "' + event.name + '" i sve njegove fotografije?')) return;
+    if (!confirm('Obrisati "' + event.name + '" i sve njegove uspomene?')) return;
     return this.action(async () => {
       await this.api.deleteEvent(event.id);
       await this.loadDashboard();
@@ -284,7 +286,7 @@ export class AdminComponent implements OnDestroy {
     });
   }
   handleDeletePhoto(id: number) {
-    if (!confirm('Trajno obrisati fotografiju?')) return;
+    if (!confirm('Trajno obrisati uspomenu?')) return;
     return this.action(async () => {
       await this.api.deletePhoto(id);
       this.allPhotos = this.allPhotos.filter((p) => p.id !== id);

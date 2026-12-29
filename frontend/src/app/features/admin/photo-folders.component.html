@@ -3,16 +3,38 @@
     <div class="photo-folder">
       <button class="photo-folder-header" (click)="toggle(folder.eventId)">
         <strong>{{ folder.eventName }}</strong>
-        <span class="folder-count">{{ folder.photos.length }} fotografija</span>
+        <span class="folder-count">{{ folder.photos.length }} uspomena</span>
         <span class="folder-chevron">{{ expanded.has(folder.eventId) ? '▾' : '▸' }}</span>
       </button>
       @if (expanded.has(folder.eventId)) {
         <div class="gallery-page-grid">
           @for (photo of folder.photos; track photo.id) {
-            <div class="gallery-large-card">
-              <img [src]="photo.url" loading="lazy" alt="Fotografija s događaja" />
+            <div class="gallery-large-card" [class.media-card]="mediaKind(photo) !== 'photo'">
+              @if (mediaKind(photo) === 'video') {
+                <video
+                  [src]="photo.url"
+                  controls
+                  playsinline
+                  preload="none"
+                  aria-label="Video s događaja"
+                ></video>
+              } @else if (mediaKind(photo) === 'audio') {
+                <audio
+                  [src]="photo.url"
+                  controls
+                  preload="none"
+                  aria-label="Glasovna poruka"
+                ></audio>
+              } @else {
+                <img [src]="photo.url" loading="lazy" alt="Fotografija s događaja" />
+              }
               <div>
                 <strong>{{ photo.guestName || 'Gost' }}</strong>
+                @if (mediaKind(photo) !== 'photo') {
+                  <a [href]="photo.url" target="_blank" rel="noopener noreferrer"
+                    >Otvori original</a
+                  >
+                }
                 <span [class]="'status-tag ' + photo.status">{{ photo.status }}</span>
                 @if (photo.message) {
                   <p class="photo-message">"{{ photo.message }}"</p>

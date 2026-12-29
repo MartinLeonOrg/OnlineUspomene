@@ -56,10 +56,10 @@ export class ApiService {
     return this.request<PublicEvent>('GET', '/events/' + encodeURIComponent(slug));
   }
   getPhotos(slug: string) {
-    return this.request<Photo[]>('GET', '/events/' + encodeURIComponent(slug) + '/photos');
+    return this.request<Photo[]>('GET', '/events/' + encodeURIComponent(slug) + '/media');
   }
   dashboard() {
-    return this.request<Dashboard>('GET', '/admin/dashboard', undefined, true);
+    return this.request<Dashboard>('GET', '/admin/dashboard?includeMedia=1', undefined, true);
   }
   events() {
     return this.request<EventSummary[]>('GET', '/admin/events', undefined, true);
@@ -90,7 +90,7 @@ export class ApiService {
     );
   }
   allPhotos() {
-    return this.request<Photo[]>('GET', '/admin/photos', undefined, true);
+    return this.request<Photo[]>('GET', '/admin/photos?includeMedia=1', undefined, true);
   }
   deletePhoto(id: number) {
     return this.request<{ ok: boolean }>('DELETE', '/admin/photos/' + id, undefined, true);

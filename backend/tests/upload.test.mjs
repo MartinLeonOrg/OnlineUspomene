@@ -57,9 +57,15 @@ try {
     .run();
   const post = async (
     slug = 'demo',
-    { id = randomUUID(), batch = randomUUID(), body = png, type = 'image/png' } = {}
+    {
+      id = randomUUID(),
+      batch = randomUUID(),
+      body = png,
+      type = 'image/png',
+      path = '/upload',
+    } = {}
   ) => {
-    const response = await mf.dispatchFetch(url + '/events/' + slug + '/upload', {
+    const response = await mf.dispatchFetch(url + '/events/' + slug + path, {
       method: 'POST',
       headers: {
         'Content-Type': type,
@@ -80,8 +86,11 @@ try {
     }
     return { status: response.status, data, id };
   };
-  const get = async (path) => {
-    const response = await mf.dispatchFetch(url + path);
+  const get = async (path, admin = false) => {
+    const response = await mf.dispatchFetch(
+      url + path,
+      admin ? { headers: { 'X-Admin-Key': 'local-test-key' } } : undefined
+    );
     return { status: response.status, data: await response.json() };
   };
   const check = (name, fn) => {
@@ -165,6 +174,111 @@ try {
     headers: { 'X-Admin-Key': 'local-test-key' },
   });
   check('admin list remains functional', () => assert.equal(adminList.status, 200));
+  const mediaPath = '/media/upload';
+  const video = await readFile(join(root, 'tests/fixtures/video.mp4'));
+  const voice = await readFile(join(root, 'tests/fixtures/voice.webm'));
+  const safariVoice = await readFile(join(root, 'tests/fixtures/voice.m4a'));
+  const videoOptions = { path: mediaPath, type: 'video/mp4', body: video };
+  const voiceOptions = { path: mediaPath, type: 'audio/webm', body: voice };
+  const v = await post('demo', videoOptions);
+  const a = await post('demo', voiceOptions);
+  const safari = await post('demo', { path: mediaPath, type: 'audio/mp4', body: safariVoice });
+  check('video and both browser audio containers uploaded', () => {
+    for (const result of [v, a, safari]) assert.equal(result.status, 201, JSON.stringify(result));
+    assert.match(v.data.key, /\/videos\//);
+    assert.match(a.data.key, /\/audio\//);
+  });
+  const videoObject = await r2.get(v.data.key);
+  const audioObject = await r2.get(a.data.key);
+  const videoBytes = Buffer.from(await videoObject.arrayBuffer());
+  const audioBytes = Buffer.from(await audioObject.arrayBuffer());
+  check('media bytes and metadata preserved in R2', () => {
+    assert.equal(videoObject.httpMetadata.contentType, 'video/mp4');
+    assert.equal(audioObject.httpMetadata.contentType, 'audio/webm');
+    assert.deepEqual(videoBytes, video);
+    assert.deepEqual(audioBytes, voice);
+  });
+  const all = await get('/events/demo/media');
+  const legacy = await get('/events/demo/photos');
+  check('mixed gallery and backward-compatible photo gallery', () => {
+    assert.equal(all.status, 200);
+    assert.deepEqual(all.data.map((item) => item.mediaType).sort(), [
+      'audio',
+      'audio',
+      'photo',
+      'video',
+    ]);
+    assert.equal(legacy.data.length, 1);
+    assert.equal(legacy.data[0].mediaType, 'photo');
+  });
+  const fakeVideo = await post('demo', { ...videoOptions, body: png });
+  const fakeVoice = await post('demo', { ...voiceOptions, body: Buffer.alloc(100) });
+  const oldUpload = await post('demo', { ...videoOptions, path: '/upload' });
+  check('mislabelled media and legacy video upload blocked', () => {
+    assert.equal(fakeVideo.status, 415);
+    assert.equal(fakeVoice.status, 415);
+    assert.equal(oldUpload.status, 415);
+  });
+  const duplicateMedia = await post('demo', { ...videoOptions, id: v.id });
+  check('media upload retry is idempotent', () => {
+    assert.equal(duplicateMedia.status, 200);
+    assert.equal(duplicateMedia.data.id, v.data.id);
+  });
+  const sharedQuota = await post('quota', voiceOptions);
+  check('shared event quota includes photos and audio', () =>
+    assert.equal(sharedQuota.status, 413)
+  );
+  const oversizedVoice = await post('demo', {
+    ...voiceOptions,
+    body: Buffer.alloc(10 * 1024 * 1024 + 1),
+  }).catch((error) => {
+    if (error.cause?.code !== 'ECONNRESET') throw error;
+  });
+  const oversizedVideo = await post('demo', {
+    ...videoOptions,
+    body: Buffer.alloc(75 * 1024 * 1024 + 1),
+  }).catch((error) => {
+    if (error.cause?.code !== 'ECONNRESET') throw error;
+  });
+  const afterOversized = await get('/events/demo/media');
+  check('media size limits and no extra database rows', () => {
+    if (oversizedVoice) assert.equal(oversizedVoice.status, 413);
+    if (oversizedVideo) assert.equal(oversizedVideo.status, 413);
+    assert.equal(afterOversized.data.length, 4);
+  });
+  const mediaAdmin = await get('/admin/photos?includeMedia=1', true);
+  const oldAdmin = await get('/admin/photos', true);
+  const dashboard = await get('/admin/dashboard?includeMedia=1', true);
+  check('admin mixed gallery and dashboard', () => {
+    assert.equal(mediaAdmin.status, 200);
+    assert.equal(mediaAdmin.data.filter((item) => item.mediaType === 'audio').length, 2);
+    assert.equal(
+      oldAdmin.data.some((item) => item.mediaType !== 'photo'),
+      false
+    );
+    assert.equal(dashboard.status, 200);
+    assert.ok(
+      dashboard.data.recentPhotos.some(
+        (item) => item.mediaType === 'audio' || item.mediaType === 'video'
+      )
+    );
+  });
+  const reject = await mf.dispatchFetch(url + '/admin/photos/' + v.data.id + '/reject', {
+    method: 'POST',
+    headers: { 'X-Admin-Key': 'local-test-key' },
+  });
+  const afterReject = await get('/events/demo/media');
+  const deletion = await mf.dispatchFetch(url + '/admin/photos/' + a.data.id, {
+    method: 'DELETE',
+    headers: { 'X-Admin-Key': 'local-test-key' },
+  });
+  const removed = await r2.get(a.data.key);
+  check('media rejection hides in gallery; deletion removes R2', () => {
+    assert.equal(reject.status, 200);
+    assert.ok(!afterReject.data.some((item) => item.id === v.data.id));
+    assert.equal(deletion.status, 200);
+    assert.equal(removed, null);
+  });
   console.log('All backend upload integration tests passed.');
 } finally {
   await mf.dispose();

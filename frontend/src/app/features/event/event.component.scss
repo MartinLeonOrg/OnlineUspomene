@@ -91,3 +91,119 @@
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
 }
+
+.voice-panel {
+  display: grid;
+  gap: 16px;
+  padding: 22px;
+  margin-bottom: 20px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--bg-soft);
+  text-align: center;
+}
+.voice-action {
+  border: 0;
+  background: var(--accent);
+  color: #fff;
+  padding: 14px;
+  border-radius: 10px;
+  font: 600 14px var(--sans);
+  cursor: pointer;
+}
+.voice-action:disabled {
+  opacity: 0.5;
+}
+.voice-panel audio,
+.lightbox-voice audio {
+  width: 100%;
+}
+.recording-status {
+  color: #9e3b24;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.recording-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #c04343;
+}
+.recording-error {
+  color: #9e3b24;
+  margin: 0;
+}
+.media-filters {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin: 0 0 22px;
+}
+.media-filters button {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 8px 12px;
+  color: var(--accent-dark);
+  font: 600 12px var(--sans);
+  cursor: pointer;
+}
+.media-filters button.selected {
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.media-tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  width: 100%;
+  padding: 8px;
+  overflow: hidden;
+  color: var(--accent-dark);
+  background: var(--bg-soft);
+  font-size: 13px;
+}
+.media-tile-icon {
+  font-size: 34px;
+  line-height: 1;
+}
+.media-tile small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lightbox-video {
+  width: min(100%, 850px);
+  max-height: 65dvh;
+  border-radius: 12px;
+  background: #000;
+}
+.lightbox-voice {
+  display: grid;
+  gap: 18px;
+  width: min(100%, 420px);
+  border-radius: 18px;
+  background: var(--card);
+  color: var(--accent-dark);
+  padding: 24px;
+  text-align: center;
+}
+.lightbox-details {
+  color: #fff;
+  text-align: center;
+  max-width: min(100%, 560px);
+  overflow-wrap: anywhere;
+  margin-top: 14px;
+}
+.lightbox-details a {
+  color: #fff;
+  display: inline-block;
+  margin-top: 8px;
+}

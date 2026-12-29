@@ -6,7 +6,6 @@
 **/coverage/
 **/package-lock.json
 **/worker-configuration.d.ts
-frontend-react/
 *.sql
 *.py
 *.svg

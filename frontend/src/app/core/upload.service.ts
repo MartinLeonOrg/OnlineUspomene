@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import type { MediaKind } from './models';
 import { environment } from '../../environments/environment';
 
 export const MAX_FILES = 10;
@@ -12,7 +13,48 @@ const supportedTypes = new Set([
 ]);
 const supportedExtensions = /\.(jpe?g|png|webp|heic|heif)$/i;
 
-export function validateSelection(file: File): string | null {
+const mediaTypes = {
+  video: ['video/mp4', 'video/quicktime', 'video/webm'],
+  audio: ['audio/webm', 'audio/mp4', 'audio/ogg'],
+};
+const videoExtensions: Record<string, string> = {
+  mp4: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
+};
+const audioExtensions: Record<string, string> = {
+  m4a: 'audio/mp4',
+  mp4: 'audio/mp4',
+  webm: 'audio/webm',
+  ogg: 'audio/ogg',
+  oga: 'audio/ogg',
+};
+
+export const MEDIA_LIMITS = {
+  photo: MAX_FILE_BYTES,
+  video: 75 * 1024 * 1024,
+  audio: 10 * 1024 * 1024,
+};
+export const MEDIA_ACCEPT = {
+  photo: 'image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif',
+  video: 'video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm',
+  audio: 'audio/webm,audio/mp4,audio/ogg,.webm,.m4a,.mp4,.ogg,.oga',
+};
+function normalizedMediaType(file: File, kind: 'video' | 'audio') {
+  const type = file.type.split(';')[0].toLowerCase();
+  if (mediaTypes[kind].includes(type)) return type;
+  if (type && type !== 'application/octet-stream') return '';
+  const extensions = kind === 'video' ? videoExtensions : audioExtensions;
+  return extensions[file.name.split('.').pop()?.toLowerCase() || ''] || '';
+}
+
+export function validateSelection(file: File, kind: MediaKind = 'photo'): string | null {
+  if (kind !== 'photo') {
+    if (!file.size || file.size > MEDIA_LIMITS[kind])
+      return 'Datoteka mora biti manja ili jednaka ' + MEDIA_LIMITS[kind] / 1024 ** 2 + ' MB.';
+    if (!normalizedMediaType(file, kind)) return 'Format datoteke nije podržan.';
+    return null;
+  }
   if (!file.size || file.size > MAX_FILE_BYTES)
     return 'Fotografija mora biti manja ili jednaka 25 MB.';
   if (!supportedTypes.has(file.type.toLowerCase()) && !supportedExtensions.test(file.name))
@@ -22,9 +64,13 @@ export function validateSelection(file: File): string | null {
 
 @Injectable({ providedIn: 'root' })
 export class UploadService {
-  async normalize(file: File): Promise<File> {
-    const error = validateSelection(file);
+  async normalize(file: File, kind: MediaKind = 'photo'): Promise<File> {
+    const error = validateSelection(file, kind);
     if (error) throw new Error(error);
+    if (kind !== 'photo') {
+      const type = normalizedMediaType(file, kind);
+      return file.type === type ? file : new File([file], file.name, { type });
+    }
     if (
       /\.(heic|heif)$/i.test(file.name) ||
       ['image/heic', 'image/heif'].includes(file.type.toLowerCase())
@@ -55,10 +101,11 @@ export class UploadService {
     message: string,
     uploadId: string,
     batchId: string,
-    progress: (value: number) => void
+    progress: (value: number) => void,
+    kind: MediaKind = 'photo'
   ): Promise<void> {
-    const file = await this.normalize(original);
-    if (!file.size || file.size > MAX_FILE_BYTES)
+    const file = await this.normalize(original, kind);
+    if (!file.size || file.size > MEDIA_LIMITS[kind])
       throw new Error('Fotografija nakon konverzije premašuje 25 MB.');
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
@@ -83,8 +130,14 @@ export class UploadService {
       xhr.onerror = () => reject(new Error('Nije moguće povezati se s poslužiteljem.'));
       xhr.onabort = () => reject(new Error('Upload je prekinut.'));
       xhr.ontimeout = () => reject(new Error('Upload je istekao.'));
-      xhr.open('POST', environment.workerUrl + '/events/' + encodeURIComponent(slug) + '/upload');
-      xhr.timeout = 180000;
+      xhr.open(
+        'POST',
+        environment.workerUrl +
+          '/events/' +
+          encodeURIComponent(slug) +
+          (kind === 'photo' ? '/upload' : '/media/upload')
+      );
+      xhr.timeout = kind === 'video' ? 600000 : 180000;
       xhr.setRequestHeader('Content-Type', file.type);
       xhr.setRequestHeader('X-Upload-Id', uploadId);
       xhr.setRequestHeader('X-Upload-Batch', batchId);

@@ -1,6 +1,13 @@
 import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
 import QRCode from 'qrcode';
-import { EventSummary, EventPayload, Guest, GuestPayload, Photo } from '../../core/models';
+import {
+  EventSummary,
+  EventPayload,
+  Guest,
+  GuestPayload,
+  Photo,
+  mediaKind,
+} from '../../core/models';
 import { guestEventUrl } from '../../core/api.service';
 
 const hostStyle = ':host { display: contents; }';
@@ -88,6 +95,7 @@ interface PhotoFolder {
   styles: [hostStyle],
 })
 export class PhotoFoldersComponent implements OnChanges {
+  readonly mediaKind = mediaKind;
   @Input({ required: true }) photos: Photo[] = [];
   @Output() delete = new EventEmitter<number>();
   folders: PhotoFolder[] = [];

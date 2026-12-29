@@ -148,4 +148,24 @@ Sada su dostupne zajedničke naredbe iz korijena projekta:
 | `npm run format:check` | Provjerava format bez mijenjanja datoteka. |
 | `npm run check` | Lint, provjera formata, produkcijski Angular build i backend upload integracijski testovi. |
 
-Pravila su u `frontend/eslint.config.mjs`, `backend/eslint.config.mjs` i zajedničkom `.prettierrc.json`. ESLint 9 je odabran zbog kompatibilnosti s Angular ESLint 20. Generirane datoteke, SQL migracije, Python smoke test i arhivirani `frontend-react` nisu u ESLint/Prettier opsegu. Browser smoke test ostaje odvojena provjera nakon builda (vidi korak 1).
+Pravila su u `frontend/eslint.config.mjs`, `backend/eslint.config.mjs` i zajedničkom `.prettierrc.json`. ESLint 9 je odabran zbog kompatibilnosti s Angular ESLint 20. Generirane datoteke, SQL migracije, i Python smoke test nisu u ESLint/Prettier opsegu. Browser smoke test ostaje odvojena provjera nakon builda (vidi korak 1).
+
+## Videozapisi i glasovne poruke
+
+Angular gostima nudi zaseban upload fotografija, videozapisa i glasovnih poruka. Snimanje koristi mikrofon preglednika (HTTPS ili localhost), s lokalnim pregledom prije slanja i ograničenjem snimanja na približno dvije minute. Datoteka se ne šalje automatski.
+
+| Vrsta | Formati | Maksimum po datoteci |
+| --- | --- | ---: |
+| Fotografija | JPG, PNG, WEBP, HEIC (konverzija u JPG) | 25 MiB |
+| Video | MP4, MOV, WEBM | 75 MiB |
+| Glasovna poruka | WEBM/Opus, MP4/M4A, OGG | 10 MiB |
+
+Ukupna kvota događaja, statusi, sigurnosna rezervacija, batch limit i brisanje zajednički su za sve vrste medija. Nema nove SQL migracije: postojeća tablica `photos` već ima `content_type` i `file_size`. API iz MIME tipa izvodi `mediaType` (photo/video/audio), a R2 ključevi novih medija koriste `events/<id>/videos/` ili `events/<id>/audio/`. I dalje se čuva originalni sadržaj i metapodaci. Nazivi internih polja i admin DELETE ruta ostaju radi kompatibilnosti.
+
+- `GET /events/:slug/media` i `POST /events/:slug/media/upload` podržavaju sve vrste; stari `/photos` i `/upload` ostaju samo za fotografije.
+- Admin koristi postojeće rute s `?includeMedia=1` za popis svih medija i nedavne uspomene; ukupne statistike uključuju sve vrste.
+- Najprije objavi novi Worker (`npx wrangler deploy --dry-run --keep-vars`, zatim `npx wrangler deploy --keep-vars`), potom testiraj lokalni Angular i objavi ga na Netlifyju. Stari Angular ostaje kompatibilan tijekom prijelaza.
+- Backend provjerava MIME, osnovne potpise spremnika datoteka, veličinu i zajedničku kvotu. Ne provodi dekodiranje, transkodiranje, analizu streamova ili provjeru trajanja audio/video datoteke. Podrška za reprodukciju ovisi o pregledniku i kodeku (posebno MOV/HEVC s iPhonea). Ako reprodukcija ne radi, dostupan je link na originalnu datoteku.
+- Javne R2 adrese ostaju kao u prethodnoj verziji. Zabrana prikaza u galeriji nije isto što i opoziv javne adrese; privatni R2 i autentificirano posluživanje medija ostaju sljedeći sigurnosni korak.
+
+Testirane su sintetičke datoteke (crni video i tihe audio snimke) u `backend/tests/fixtures`; nisu stvarni podaci s događaja.

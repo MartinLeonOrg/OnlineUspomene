@@ -1,4 +1,4 @@
-import { uploadPhoto, AVAILABLE, isAvailable } from './upload.js';
+import { uploadPhoto, AVAILABLE, isAvailable, mediaKind } from './upload.js';
 
 const ALLOWED_ORIGINS = ['http://localhost:5173', 'https://onlineuspomene.netlify.app'];
 
@@ -126,7 +126,17 @@ export default {
       const eventMatch = url.pathname.match(/^\/events\/([^/]+)$/);
 
       const uploadMatch = url.pathname.match(/^\/events\/([^/]+)\/upload$/);
-      const photosMatch = url.pathname.match(/^\/events\/([^/]+)\/photos$/);
+      const photosMatch = url.pathname.match(/^\/events\/([^/]+)\/(photos|media)$/);
+      const mediaUploadMatch = url.pathname.match(/^\/events\/([^/]+)\/media\/upload$/);
+      if (request.method === 'POST' && mediaUploadMatch) {
+        return await uploadPhoto(
+          request,
+          env,
+          decodeURIComponent(mediaUploadMatch[1]),
+          jsonResponse,
+          true
+        );
+      }
 
       if (request.method === 'GET' && eventMatch) {
         return await getEvent(request, env, decodeURIComponent(eventMatch[1]));
@@ -135,7 +145,12 @@ export default {
         return await uploadPhoto(request, env, decodeURIComponent(uploadMatch[1]), jsonResponse);
       }
       if (request.method === 'GET' && photosMatch) {
-        return await getEventPhotos(request, env, decodeURIComponent(photosMatch[1]));
+        return await getEventPhotos(
+          request,
+          env,
+          decodeURIComponent(photosMatch[1]),
+          photosMatch[2] === 'media'
+        );
       }
       // Old presigned upload APIs deliberately cannot bypass the new limits.
       if (
@@ -176,7 +191,7 @@ export default {
 // GUEST-FACING HANDLERS (unchanged except getEventPhotos, noted below)
 // =============================================================================
 
-async function getEventPhotos(request, env, slug) {
+async function getEventPhotos(request, env, slug, includeMedia = false) {
   const event = await env.online_uspomene_db
     .prepare(
       `
@@ -216,6 +231,7 @@ async function getEventPhotos(request, env, slug) {
         created_at
       FROM photos
       WHERE event_id = ? AND upload_state = 'ready' AND status != 'rejected'
+      ${includeMedia ? '' : photoOnly('content_type')}
       ORDER BY created_at DESC
     `
     )
@@ -228,6 +244,7 @@ async function getEventPhotos(request, env, slug) {
     url: `${env.BUCKET_PUBLIC_URL}/${photo.r2_key}`,
     originalName: photo.original_name,
     contentType: photo.content_type,
+    mediaType: mediaKind(photo.content_type),
     fileSize: photo.file_size,
     guestName: photo.guest_name,
     message: photo.message,
@@ -279,6 +296,15 @@ async function getEvent(request, env, slug) {
 // ADMIN HANDLERS (new) — all require X-Admin-Key, checked in fetch() above
 // =============================================================================
 
+// SQL is constructed only from constant internal column names.
+function photoOnly(column) {
+  return `AND COALESCE(${column}, '') NOT LIKE 'video/%' AND COALESCE(${column}, '') NOT LIKE 'audio/%'`;
+}
+
+function includeAllMedia(request) {
+  return new URL(request.url).searchParams.get('includeMedia') === '1';
+}
+
 async function adminGetDashboard(request, env) {
   const [totalEventsRow, activeEventsRow, photoCounts] = await Promise.all([
     env.online_uspomene_db.prepare(`SELECT COUNT(*) AS n FROM events`).first(),
@@ -300,12 +326,13 @@ async function adminGetDashboard(request, env) {
   const recentPhotosResult = await env.online_uspomene_db
     .prepare(
       `
-      SELECT p.id, p.r2_key, p.guest_name, p.status, p.created_at,
+      SELECT p.id, p.r2_key, p.guest_name, p.status, p.created_at, p.content_type,
              e.name AS event_name, e.slug AS event_slug
       FROM photos p
       JOIN events e ON e.id = p.event_id
       WHERE p.upload_state = 'ready'
-      ORDER BY p.created_at DESC
+      ${includeAllMedia(request) ? '' : photoOnly('p.content_type')}
+      ORDER BY p.created_at DESC, p.id DESC
       LIMIT 8
     `
     )
@@ -329,6 +356,8 @@ async function adminGetDashboard(request, env) {
     eventSlug: p.event_slug,
     status: p.status,
     time: p.created_at,
+    mediaType: mediaKind(p.content_type),
+    contentType: p.content_type,
     url: `${env.BUCKET_PUBLIC_URL}/${p.r2_key}`,
   }));
 
@@ -553,7 +582,8 @@ async function adminGetEventPhotos(request, env, id) {
     .prepare(
       `
       SELECT id, r2_key, original_name, content_type, file_size, guest_name, message, status, created_at
-      FROM photos WHERE event_id = ? AND upload_state = 'ready' ORDER BY created_at DESC
+      FROM photos WHERE event_id = ? AND upload_state = 'ready'
+      ${includeAllMedia(request) ? '' : photoOnly('content_type')} ORDER BY created_at DESC
     `
     )
     .bind(id)
@@ -565,6 +595,7 @@ async function adminGetEventPhotos(request, env, id) {
     url: `${env.BUCKET_PUBLIC_URL}/${p.r2_key}`,
     originalName: p.original_name,
     contentType: p.content_type,
+    mediaType: mediaKind(p.content_type),
     fileSize: p.file_size,
     guestName: p.guest_name,
     message: p.message,
@@ -588,12 +619,13 @@ async function adminListPhotos(request, env, url) {
     WHERE p.upload_state = 'ready'
   `;
 
+  if (!includeAllMedia(request)) query += photoOnly('p.content_type');
   const bindings = [];
   if (status && validStatuses.includes(status)) {
     query += ` AND p.status = ?`;
     bindings.push(status);
   }
-  query += ` ORDER BY p.created_at DESC`;
+  query += ` ORDER BY p.created_at DESC, p.id DESC`;
 
   const stmt = env.online_uspomene_db.prepare(query);
   const result = bindings.length ? await stmt.bind(...bindings).all() : await stmt.all();
@@ -604,6 +636,7 @@ async function adminListPhotos(request, env, url) {
     url: `${env.BUCKET_PUBLIC_URL}/${p.r2_key}`,
     originalName: p.original_name,
     contentType: p.content_type,
+    mediaType: mediaKind(p.content_type),
     fileSize: p.file_size,
     guestName: p.guest_name,
     message: p.message,

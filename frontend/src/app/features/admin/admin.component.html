@@ -63,7 +63,7 @@
           (click)="setActivePage('photos')"
         >
           <span>▧</span>
-          Fotografije
+          Uspomene
         </button>
 
         <button
@@ -149,7 +149,7 @@
               icon="◫"
             ></app-stat-card>
             <app-stat-card
-              title="Fotografije"
+              title="Uspomene"
               [value]="stats.totalPhotos"
               description="vidljivo gostima odmah nakon uploada"
               icon="▧"
@@ -171,21 +171,30 @@
           <section class="panel events-panel">
             <div class="panel-header">
               <div>
-                <h2>Zadnje fotografije</h2>
+                <h2>Zadnje uspomene</h2>
                 <p>Najnoviji uploadi (svi statusi)</p>
               </div>
-              <button class="text-button" (click)="setActivePage('photos')">
-                Sve fotografije →
-              </button>
+              <button class="text-button" (click)="setActivePage('photos')">Sve uspomene →</button>
             </div>
 
             <div class="photo-grid">
               @if (recentPhotos.length === 0) {
-                <p class="empty-state">Još nema uploadanih fotografija.</p>
+                <p class="empty-state">Još nema dodanih uspomena.</p>
               } @else {
                 @for (photo of recentPhotos; track photo.id) {
                   <div class="photo-card">
-                    <img [src]="photo.url" alt="" />
+                    @if (mediaKind(photo) === 'photo') {
+                      <img [src]="photo.url" alt="" />
+                    } @else {
+                      <div class="admin-media-tile">
+                        <span aria-hidden="true">{{
+                          mediaKind(photo) === 'video' ? '▷' : '♪'
+                        }}</span>
+                        <a [href]="photo.url" target="_blank" rel="noopener noreferrer">{{
+                          mediaKind(photo) === 'video' ? 'Otvori video' : 'Poslušaj poruku'
+                        }}</a>
+                      </div>
+                    }
                     <div class="photo-overlay">
                       <strong>{{ photo.guest }}</strong>
                       <span>
@@ -263,7 +272,7 @@
           <section class="page-section">
             <div class="page-actions">
               <div>
-                <h2>Sve fotografije</h2>
+                <h2>Sve uspomene</h2>
                 <p>
                   Fotke su gostima vidljive odmah nakon uploada. Grupirano po događajima — otvori
                   folder za pregled.
@@ -272,7 +281,7 @@
             </div>
 
             @if (allPhotos.length === 0) {
-              <p class="empty-state">Još nema uploadanih fotografija.</p>
+              <p class="empty-state">Još nema dodanih uspomena.</p>
             } @else {
               <app-photo-folders
                 [photos]="allPhotos"

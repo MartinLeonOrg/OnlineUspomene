@@ -1,3 +1,5 @@
+export type MediaKind = 'photo' | 'video' | 'audio';
+
 export interface PublicEvent {
   id: number;
   slug: string;
@@ -28,6 +30,7 @@ export interface Photo {
   url: string;
   originalName?: string | null;
   contentType?: string;
+  mediaType?: MediaKind;
   fileSize?: number | null;
   guestName?: string | null;
   message?: string | null;
@@ -46,6 +49,8 @@ export interface RecentPhoto {
   status: Photo['status'];
   time: string;
   url: string;
+  mediaType?: MediaKind;
+  contentType?: string;
 }
 
 export interface Guest {
@@ -82,4 +87,11 @@ export interface GuestPayload {
   name: string;
   email?: string;
   phone?: string;
+}
+
+export function mediaKind(item: { mediaType?: MediaKind; contentType?: string }): MediaKind {
+  if (item.mediaType) return item.mediaType;
+  if (item.contentType?.startsWith('video/')) return 'video';
+  if (item.contentType?.startsWith('audio/')) return 'audio';
+  return 'photo';
 }
