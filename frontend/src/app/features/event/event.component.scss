@@ -289,3 +289,21 @@
 .viewer .stage video {
   min-width: 0;
 }
+.remove-file {
+  border: 0;
+  background: #e6efe7;
+  color: #294a37;
+  min-width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  font-size: 22px;
+  cursor: pointer;
+}
+.preview-file {
+  border: 0;
+  background: transparent;
+  color: var(--accent-dark);
+  cursor: pointer;
+  padding: 10px 4px;
+  font: 600 13px var(--sans);
+}

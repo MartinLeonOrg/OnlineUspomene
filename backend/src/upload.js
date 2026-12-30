@@ -1,7 +1,7 @@
 // The Worker validates and streams file bytes to its existing R2 binding.
 // Do not expose a parallel unsigned/presigned upload path.
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
-export const MAX_BATCH = 10;
+export const MAX_BATCH = 30;
 const TYPES = new Map([
   ['image/jpeg', '.jpg'],
   ['image/png', '.png'],
@@ -53,7 +53,7 @@ export function mediaKind(type) {
   return 'photo';
 }
 
-const LIMITS = { photo: MAX_FILE_BYTES, video: 75 * 1024 * 1024, audio: 10 * 1024 * 1024 };
+const LIMITS = { photo: MAX_FILE_BYTES, video: 90 * 1024 * 1024, audio: 10 * 1024 * 1024 };
 const FOLDERS = { photo: 'photos', video: 'videos', audio: 'audio' };
 
 // Container signature checks only. Audio and video tracks can share a container;
@@ -275,7 +275,7 @@ export async function uploadPhoto(request, env, slug, jsonResponse, allowMedia =
     if (Number(usage?.unknown) > 0)
       return fail('Nedostaju veličine postojećih datoteka. Kontaktirajte administratora.', 409);
     if (Number(usage?.batch_count) >= MAX_BATCH)
-      return fail('Odjednom je dozvoljeno najviše 10 datoteka.', 413);
+      return fail('Odjednom je dozvoljeno najviše 30 datoteka.', 413);
     if (Number(usage?.total) + size > fresh.storage_limit_bytes)
       return fail('Događaj je dosegao ograničenje prostora.', 413);
     return fail('Upload nije moguće rezervirati. Pokušajte ponovno.', 409);

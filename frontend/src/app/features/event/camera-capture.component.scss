@@ -252,3 +252,35 @@ progress {
     width: min(440px, 65%);
   }
 }
+.crop video {
+  object-fit: cover;
+}
+.line div {
+  flex-wrap: wrap;
+}
+.line button {
+  padding: 0 9px;
+}
+.options p {
+  font-size: 12px;
+  color: #c7dacd;
+  line-height: 1.45;
+}
+.dock .pause {
+  justify-self: end;
+  padding: 0 14px;
+  background: #1a302be0;
+  border: 1px solid #ffffff55;
+}
+.options {
+  scrollbar-width: thin;
+  padding-block: 8px;
+  box-shadow: 0 16px 42px #0005;
+}
+.dock .look {
+  justify-self: start;
+  padding: 0 12px;
+  background: #0d211dbe;
+  border: 1px solid #ffffff50;
+  font-size: 12px;
+}

@@ -1,5 +1,5 @@
 import { Component, EventEmitter, Input, OnDestroy, OnInit, Output } from '@angular/core';
-import { MEDIA_LIMITS } from '../../core/upload.service';
+import { MEDIA_LIMITS, needsConversion } from '../../core/upload.service';
 import type { Conversion } from 'mediabunny';
 
 @Component({
@@ -24,6 +24,9 @@ export class VideoEditorComponent implements OnInit, OnDestroy {
   error = '';
   private conversion?: Conversion;
   private cancelled = false;
+  get convert() {
+    return needsConversion(this.file);
+  }
   get oversized() {
     return this.file.size > MEDIA_LIMITS.video;
   }
@@ -85,7 +88,7 @@ export class VideoEditorComponent implements OnInit, OnDestroy {
         const audio = await input.getPrimaryAudioTrack();
         const w = await video.getDisplayWidth(),
           h = await video.getDisplayHeight();
-        const bitrate = Math.min(5000000, Math.floor((66 * 1024 ** 2 * 8) / this.length) - 160000);
+        const bitrate = Math.min(5000000, Math.floor((80 * 1024 ** 2 * 8) / this.length) - 160000);
         const scale = Math.min(1, (bitrate < 2500000 ? 1280 : 1920) / Math.max(w, h));
         const width = Math.max(2, 2 * Math.floor((w * scale) / 2)),
           height = Math.max(2, 2 * Math.floor((h * scale) / 2));
@@ -123,10 +126,10 @@ export class VideoEditorComponent implements OnInit, OnDestroy {
         if (this.cancelled) return;
         if (!target.buffer?.byteLength) throw new Error();
         if (target.buffer.byteLength > MEDIA_LIMITS.video) {
-          this.error = 'Kopija još prelazi 75 MB. Odaberite kraći isječak.';
+          this.error = 'Kopija još prelazi 90 MB. Odaberite kraći isječak.';
           return;
         }
-        if (!this.trimmed && target.buffer.byteLength >= this.original.size) {
+        if (!this.convert && !this.trimmed && target.buffer.byteLength >= this.original.size) {
           this.error = 'Original je već manji od obrađene kopije. Možete ga poslati bez obrade.';
           return;
         }

@@ -141,13 +141,20 @@ with sync_playwright() as p:
     page.get_by_role('button',name='Dodaj video',exact=True).click()
     page.locator('input[type=file]').evaluate('''el => {
         const dt = new DataTransfer();
-        dt.items.add(new File([new Uint8Array(75*1024*1024+1)],'large.mp4',{type:'video/mp4'}));
+        dt.items.add(new File([new Uint8Array(90*1024*1024+1)],'large.mp4',{type:'video/mp4'}));
         el.files = dt.files;
         el.dispatchEvent(new Event('change'));
     }''')
-    expect(page.get_by_text('Video prelazi 75 MB',exact=False)).to_be_visible()
+    expect(page.get_by_text('Video prelazi 90 MB',exact=False)).to_be_visible()
     expect(page.get_by_role('button',name='Pošalji video')).to_be_disabled()
     expect(page.get_by_text('Spremi original')).to_be_visible()
+    page.locator('input[type=file]').set_input_files([dict(name=f'v{i}.m4v',mimeType='video/x-m4v',buffer=(fixtures/'video.mp4').read_bytes()) for i in range(30)])
+    expect(page.locator('app-video-editor')).to_have_count(30)
+    expect(page.get_by_role('button',name='Pošalji video')).to_be_enabled()
+    page.get_by_role('button',name='Pregled',exact=True).first.click()
+    expect(page.locator('.upload-preview video')).to_be_visible()
+    page.get_by_role('button',name='Ukloni datoteku 1',exact=True).click()
+    expect(page.locator('app-video-editor')).to_have_count(29)
     page.locator('input[type=file]').set_input_files(str(fixtures/'video.mp4'))
     with page.expect_request(lambda r:r.method=='POST' and r.url.endswith('/media/upload')) as video_request:
         page.get_by_role('button',name='Pošalji video').click()
@@ -164,11 +171,19 @@ with sync_playwright() as p:
     page.get_by_role('button',name='Postavke kamere').click()
     page.get_by_role('button', name='Isključena',exact=True).click()
     expect(page.locator('.gridlines')).to_be_visible()
+    page.get_by_role('button',name='1:1',exact=True).click()
+    page.get_by_role('button',name='Crno-bijelo',exact=True).click()
     page.get_by_role('button', name='3 s',exact=True).click()
     page.get_by_role('button',name='Snimi fotografiju',exact=True).click()
     expect(page.locator('.frame strong')).to_be_visible()
     expect(page.locator('.upload-preview img')).to_be_visible(timeout=15000)
     page.wait_for_function("document.querySelector('.upload-preview img')?.naturalWidth > 0")
+    assert page.locator('.upload-preview img').evaluate('''img=>{
+        const c=document.createElement('canvas'), ctx=c.getContext('2d');
+        ctx.drawImage(img,0,0,10,10);
+        const data=ctx.getImageData(0,0,10,10).data;
+        return img.naturalWidth===img.naturalHeight && data.every((v,i)=> i%4!==0 || Math.abs(v-data[i+1])+Math.abs(v-data[i+2])<6);
+    }''')
     assert page.locator('.viewfinder').evaluate('v => v.srcObject === null')
     with page.expect_request(lambda r:r.method=='POST' and r.url.endswith('/upload') and not r.url.endswith('/media/upload')) as photo_request:
         page.get_by_role('button',name='Pošalji fotografije').click()
@@ -194,7 +209,11 @@ with sync_playwright() as p:
     expect(page.get_by_role('status').filter(has_text='Snimanje')).to_be_visible()
     expect(page.locator('dialog[open]')).to_be_visible()
     expect(page.locator('.rec')).to_contain_text('MB')
-    page.wait_for_timeout(1800)
+    page.wait_for_timeout(1000)
+    page.get_by_role('button',name='Pauza',exact=True).click()
+    expect(page.locator('.rec')).to_contain_text('Pauza')
+    page.get_by_role('button',name='Nastavi',exact=True).click()
+    page.wait_for_timeout(1000)
     page.get_by_role('button',name='Zaustavi snimanje').click()
     expect(page.locator('.upload-preview video[controls]')).to_be_visible(timeout=15000)
     page.wait_for_function("document.querySelector('.upload-preview video')?.readyState >= 2")

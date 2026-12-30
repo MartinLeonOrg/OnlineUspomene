@@ -15,7 +15,8 @@
       </button>
       @if (recording) {
         <span role="status" class="rec" [class.warning]="remaining <= 10"
-          >● Snimanje · {{ size }} MB<br />Još oko {{ remaining }} s</span
+          >{{ paused ? 'Ⅱ Pauza' : '● Snimanje' }} · {{ size }} MB<br />Još oko
+          {{ remaining }} s</span
         >
       } @else if (opening) {
         <span role="status">Otvaram kameru…</span>
@@ -37,10 +38,17 @@
       </button>
     </div>
   }
-  <div class="frame" [class.fill]="fill" [style.--ratio]="aspect" [hidden]="!active">
+  <div
+    class="frame"
+    [class.fill]="fill && !ratio"
+    [class.crop]="ratio > 0"
+    [style.--ratio]="frameRatio"
+    [hidden]="!active"
+  >
     <video
       #viewfinder
       class="viewfinder"
+      [style.filter]="look"
       [class.mirror]="mirror && facing === 'user'"
       autoplay
       muted
@@ -66,15 +74,76 @@
           </button>
         </div>
 
-        <div class="line">
-          <span>Prikaz kamere</span>
-          <div>
-            <button [attr.aria-pressed]="!fill" (click)="fill = false">Cijeli kadar</button>
-            <button [attr.aria-pressed]="fill" (click)="fill = true">Ispuni zaslon</button>
+        @if (kind === 'photo') {
+          <div class="line">
+            <span>Format</span>
+            <div>
+              @for (r of ratios; track r.label) {
+                <button
+                  [attr.aria-pressed]="ratio === r.ratio"
+                  (click)="ratio = r.ratio; fill = false"
+                >
+                  {{ r.label }}
+                </button>
+              }
+            </div>
           </div>
-        </div>
-        @if (fill) {
-          <p>Rubovi su skriveni samo u prikazu. Snima se cijeli kadar.</p>
+          <div class="line">
+            <span>Izgled</span>
+            <div>
+              @for (f of styles; track f.name; let i = $index) {
+                <button [attr.aria-pressed]="style === i" (click)="style = i">{{ f.name }}</button>
+              }
+            </div>
+          </div>
+          <label class="line"
+            >Svjetlina<input
+              type="range"
+              min="70"
+              max="130"
+              step="5"
+              [value]="brightness"
+              (input)="brightness = $any($event.target).valueAsNumber"
+            />{{ brightness }}%</label
+          >
+          @if (facing === 'user') {
+            <div class="line">
+              <span>Spremi zrcalno</span
+              ><button [attr.aria-pressed]="saveMirror" (click)="saveMirror = !saveMirror">
+                {{ saveMirror ? 'Da' : 'Ne' }}
+              </button>
+            </div>
+          }
+          <div class="line">
+            <span>Primijeni na snimku</span
+            ><button (click)="style = 0; ratio = 0; brightness = 100; saveMirror = false">
+              Vrati izvorno
+            </button>
+          </div>
+        } @else {
+          <div class="line">
+            <span>Način snimanja</span>
+            <div>
+              <button [disabled]="busy" (click)="preset(720, 5)">Dulje</button>
+              <button [disabled]="busy" (click)="preset(1080, 8)">Standard</button>
+              <button [disabled]="busy" (click)="preset(1080, 12)">Detalji</button>
+            </div>
+          </div>
+          <p>
+            Procjena do {{ estimate }} s pri {{ mbps }} Mb/s. Uređaj određuje stvarnu kvalitetu.
+          </p>
+        }
+        @if (!ratio) {
+          <div class="line">
+            <span>Prikaz kamere</span>
+            <div>
+              <button [attr.aria-pressed]="!fill" (click)="fill = false">Cijeli kadar</button>
+              <button [attr.aria-pressed]="fill" (click)="fill = true">Ispuni zaslon</button>
+            </div>
+          </div>
+          @if (fill) {
+            <p>Rubovi su skriveni samo u prikazu. Snima se cijeli kadar.</p>
+          }
         }
         @if (facing === 'user') {
           <div class="line">
@@ -173,18 +242,23 @@
         @if (recording) {
           <progress [value]="seconds" [max]="maxSeconds" aria-label="Trajanje snimke"></progress>
         } @else {
-          Do {{ maxSeconds }} s · do približno 71 MB
+          Oko {{ estimate }} s · do približno 86 MB
         }
       </div>
     }
     <div class="dock">
-      <span>{{
-        kind === 'photo'
-          ? delay
-            ? delay + ' s'
-            : 'Foto'
-          : (sound ? '' : 'Bez zvuka · ') + mbps + ' Mb/s'
-      }}</span>
+      @if (kind === 'photo') {
+        <button
+          class="look"
+          aria-label="Sljedeći filtar"
+          [disabled]="busy"
+          (click)="settingsOpen = false; style = (style + 1) % styles.length"
+        >
+          {{ styles[style].name }}
+        </button>
+      } @else {
+        <span>{{ (sound ? '' : 'Bez zvuka · ') + mbps + ' Mb/s' }}</span>
+      }
       @if (recording) {
         <button
           class="shutter stop"
@@ -201,9 +275,20 @@
           [attr.aria-label]="kind === 'photo' ? 'Snimi fotografiju' : 'Započni snimanje videa'"
         ></button>
       }
-      <button class="flip" [disabled]="busy" (click)="switchCamera()" aria-label="Promijeni kameru">
-        ↻
-      </button>
+      @if (recording) {
+        <button class="pause" [disabled]="finishing" (click)="pause()">
+          {{ paused ? 'Nastavi' : 'Pauza' }}
+        </button>
+      } @else {
+        <button
+          class="flip"
+          [disabled]="busy"
+          (click)="switchCamera()"
+          aria-label="Promijeni kameru"
+        >
+          ↻
+        </button>
+      }
     </div>
   }
   @if (error && active) {

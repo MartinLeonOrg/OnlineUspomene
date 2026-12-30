@@ -409,7 +409,7 @@
                 Odbaci i snimi ponovno
               </button>
             }
-            @if (mediaPreview && !cameraActive && editorIndex < 0) {
+            @if (files.length === 1 && mediaPreview && !cameraActive && editorIndex < 0) {
               <div class="upload-preview">
                 @if (uploadKind === 'video') {
                   <video
@@ -431,6 +431,7 @@
             }
             @if (files.length > 0) {
               <div style="margin-bottom: 20px">
+                <p class="quality-hint">{{ files.length }} / {{ MAX }} · ukupno {{ totalMB }} MB</p>
                 @for (f of files; track originals[$index]; let i = $index) {
                   <div
                     style="
@@ -474,11 +475,30 @@
                         white-space: nowrap;
                       "
                     >
-                      {{ uploadKind === 'video' ? 'Video ' + (i + 1) : f.name }}
+                      {{ uploadKind === 'video' ? 'Video ' + (i + 1) : 'Fotografija ' + (i + 1) }}
                     </span>
                     <span style="font-size: 11px; color: var(--muted)">
                       {{ (f.size / 1024 / 1024).toFixed(1) }} MB
                     </span>
+                    @if (files.length > 1 && !isUploading && !editorOpen) {
+                      <button
+                        class="preview-file"
+                        [attr.aria-expanded]="previewIndex === i"
+                        (click)="togglePreview(i)"
+                      >
+                        {{ previewIndex === i ? 'Zatvori' : 'Pregled' }}
+                      </button>
+                    }
+                    @if (!recorded && !isUploading && !progressCount) {
+                      <button
+                        class="remove-file"
+                        [attr.aria-label]="'Ukloni datoteku ' + (i + 1)"
+                        [disabled]="editorOpen"
+                        (click)="removeFile(i)"
+                      >
+                        ×
+                      </button>
+                    }
                     @if (progress[i] !== undefined) {
                       <span
                         style="
@@ -506,6 +526,21 @@
                       </span>
                     }
                   </div>
+                  @if (previewIndex === i && mediaPreview && !editorOpen && !isUploading) {
+                    <div class="upload-preview">
+                      @if (uploadKind === 'video') {
+                        <video
+                          [src]="mediaPreview"
+                          controls
+                          playsinline
+                          preload="metadata"
+                          aria-label="Pregled videa"
+                        ></video>
+                      } @else {
+                        <img [src]="mediaPreview" alt="Pregled fotografije" />
+                      }
+                    </div>
+                  }
                   @if (uploadKind === 'video' && progress[i] !== 100) {
                     <app-video-editor
                       [original]="originals[i]"

@@ -9,6 +9,7 @@ import {
   UploadService,
   validateSelection,
   MAX_FILES,
+  needsConversion,
   MEDIA_LIMITS,
   MEDIA_ACCEPT,
 } from '../../core/upload.service';
@@ -61,7 +62,7 @@ export class EventComponent implements OnInit, OnDestroy {
   get uploadHint() {
     return this.uploadKind === 'photo'
       ? 'JPG, PNG, WEBP, HEIC · 25 MB po fotografiji'
-      : 'MP4, MOV, WEBM · 75 MB po videu';
+      : 'MP4, MOV, M4V, WebM · 90 MB po videu · MKV uz pretvorbu';
   }
   get filteredPhotos() {
     return this.galleryFilter === 'all'
@@ -75,7 +76,17 @@ export class EventComponent implements OnInit, OnDestroy {
     this.view = 'upload';
   }
 
+  previewIndex = -1;
+  togglePreview(i: number) {
+    const show = this.previewIndex !== i;
+    this.clearPreview();
+    if (show) {
+      this.mediaPreview = URL.createObjectURL(this.files[i]);
+      this.previewIndex = i;
+    }
+  }
   private clearPreview() {
+    this.previewIndex = -1;
     if (this.mediaPreview) URL.revokeObjectURL(this.mediaPreview);
     this.mediaPreview = '';
   }
@@ -113,14 +124,31 @@ export class EventComponent implements OnInit, OnDestroy {
       this.isUploading ||
       this.cameraActive ||
       !this.files.length ||
-      (this.uploadKind === 'video' && this.files.some((f) => f.size > MEDIA_LIMITS.video))
+      (this.uploadKind === 'video' &&
+        this.files.some((f) => needsConversion(f) || f.size > MEDIA_LIMITS.video))
     );
   }
   guardRecording(event: Event) {
     if (this.recorded && !this.done) event.preventDefault();
   }
+  get totalMB() {
+    return (this.files.reduce((sum, file) => sum + file.size, 0) / 1024 ** 2).toFixed(1);
+  }
+  removeFile(i: number) {
+    if (this.editorOpen || this.isUploading || this.recorded || this.progressCount) return;
+    this.files.splice(i, 1);
+    this.originals.splice(i, 1);
+    this.uploadIds.splice(i, 1);
+    this.clearPreview();
+    if (
+      this.files.length === 1 &&
+      (this.uploadKind === 'video' || this.files[0].type.startsWith('image/'))
+    )
+      this.mediaPreview = URL.createObjectURL(this.files[0]);
+  }
   replaceVideo(i: number, file: File) {
     this.files[i] = file;
+    if (this.previewIndex === i) this.clearPreview();
     this.uploadIds[i] = crypto.randomUUID();
     delete this.progress[i];
     delete this.fileErrors[i];

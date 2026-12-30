@@ -6,7 +6,7 @@ Ovaj paket nastavlja prethodnu Angular migraciju. Zadržava dizajn, postojeći W
 
 ## Što je novo
 
-- Najviše 10 fotografija u jednoj grupi (`X-Upload-Batch`), najviše 25 MiB po fotografiji, 5 GiB prostora po događaju. Ograničenja su na Angularu i Workeru; moguće je legitimno pokrenuti više grupa po događaju.
+- Najviše 30 datoteka u jednoj grupi (`X-Upload-Batch`), najviše 25 MiB po fotografiji, 5 GiB prostora po događaju. Ograničenja su na Angularu i Workeru; moguće je legitimno pokrenuti više grupa po događaju.
 - JPG, PNG i WEBP: provjera MIME tipa i početnih bajtova na serveru. HEIC/HEIF se na frontendu konvertira u JPEG (provjerava se i veličina rezultata). Nema potpune provjere/decodiranja slike ili skeniranja zlonamjernog sadržaja.
 - Upload ide u jednom zahtjevu `POST /events/:slug/upload` kroz Worker i njegov postojeći R2 binding `PHOTOS`. Sadržaj se streama u R2, bez skupljanja cijele datoteke u memoriji Workera.
 - D1 atomskom naredbom rezervira prostor prije R2 pohrane; konkurentni uploadi ne mogu prekoračiti kvotu. Tek spremni zapisi se prikazuju u galeriji.
@@ -156,20 +156,22 @@ Angular gostima nudi zaseban upload fotografija i videozapisa. Glasovne poruke s
 
 Odabir iz galerije šalje dobivenu datoteku bez transkodiranja ili smanjivanja rezolucije; HEIC se po potrebi konvertira u JPEG (kvaliteta 0.96). Za najbolju kvalitetu preporučujemo običnu kameru mobitela i odabir iz galerije. Vlastita kamera u aplikaciji zahtijeva HTTPS (ili localhost) i dopuštenje uređaja:
 - Fotografija: traži se rezolucija do 3840 × 2160, koristi se nativni snimak ako je podržan, inače puna stvarna rezolucija kamere uz JPEG kvalitetu 0.98.
-- Video: cilj 1920 × 1080, 30 fps, 8 Mbps video i 128 kbps audio; trajanje snimanja do 60 sekundi, uz ograničenje od 75 MiB. Stvarne parametre određuje uređaj/preglednik, a datoteka se ne šalje automatski. Ako snimanje nije dostupno, preporučuje se obična kamera mobitela.
+- Video: cilj 1920 × 1080, 30 fps, 8 Mbps video i 128 kbps audio; trajanje snimanja do 120 sekundi ili do približno 86 MiB radi rezerve do ograničenja od 90 MiB. Stvarne parametre određuje uređaj/preglednik, a datoteka se ne šalje automatski. Ako snimanje nije dostupno, preporučuje se obična kamera mobitela.
+- Fotografije se mogu kadrirati u omjeru 1:1, 4:3 i 16:9. Izvorni format bez prilagodbi zadržava nativnu snimku kad je dostupna. Izmjene boja, svjetline, formata ili zrcaljenja spremaju se u JPEG.
+- Način Dulje traži 720p i 5 Mb/s, Standard 1080p i 8 Mb/s, Detalji 1080p i 12 Mb/s. Pauza se ne računa u trajanje. Za video iz galerije nema ograničenja trajanja pri izravnom slanju. Obrada kopije dopušta isječak do 10 minuta. MKV mora proći lokalnu pretvorbu prije slanja.
 - Pregled prije slanja i odabir prednje/stražnje kamere dostupni su kada ih preglednik i uređaj podržavaju.
 
 | Vrsta | Formati | Maksimum po datoteci |
 | --- | --- | ---: |
 | Fotografija | JPG, PNG, WEBP, HEIC (konverzija u JPG) | 25 MiB |
-| Video | MP4, MOV, WEBM | 75 MiB |
+| Video | MP4, MOV, M4V, WebM, MKV nakon lokalne pretvorbe | 90 MiB |
 | Audio (zadržana backend podrška; nije ponuđeno gostima) | WEBM/Opus, MP4/M4A, OGG | 10 MiB |
 
 Ukupna kvota događaja, statusi, sigurnosna rezervacija, batch limit i brisanje zajednički su za sve vrste medija. Nema nove SQL migracije: postojeća tablica `photos` već ima `content_type` i `file_size`. API iz MIME tipa izvodi `mediaType` (photo/video/audio), a R2 ključevi novih medija koriste `events/<id>/videos/` ili `events/<id>/audio/`. I dalje se čuva originalni sadržaj i metapodaci. Nazivi internih polja i admin DELETE ruta ostaju radi kompatibilnosti.
 
 - `GET /events/:slug/media` i `POST /events/:slug/media/upload` podržavaju sve vrste; stari `/photos` i `/upload` ostaju samo za fotografije.
 - Admin koristi postojeće rute s `?includeMedia=1` za popis svih medija i nedavne uspomene; ukupne statistike uključuju sve vrste.
-- Ako Worker s multimedijskom podrškom još nije objavljen, objavi ga prije Angulara. Izmjene kamere i privremeno skrivanje glasovnih poruka isključivo su frontend promjena; već objavljeni Worker ne treba ponovno deployati.
+- Prvo objavi Worker s novim limitima pa Angular. D1 migracija nije potrebna.
 - Backend provjerava MIME, osnovne potpise spremnika datoteka, veličinu i zajedničku kvotu. Ne provodi dekodiranje, transkodiranje, analizu streamova ili provjeru trajanja audio/video datoteke. Podrška za reprodukciju ovisi o pregledniku i kodeku (posebno MOV/HEVC s iPhonea). Ako reprodukcija ne radi, dostupan je link na originalnu datoteku.
 - Javne R2 adrese ostaju kao u prethodnoj verziji. Zabrana prikaza u galeriji nije isto što i opoziv javne adrese; privatni R2 i autentificirano posluživanje medija ostaju sljedeći sigurnosni korak.
 

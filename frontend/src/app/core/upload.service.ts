@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import type { MediaKind } from './models';
 import { environment } from '../../environments/environment';
 
-export const MAX_FILES = 10;
+export const MAX_FILES = 30;
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const supportedTypes = new Set([
   'image/jpeg',
@@ -20,6 +20,7 @@ const mediaTypes = {
 const videoExtensions: Record<string, string> = {
   mp4: 'video/mp4',
   mov: 'video/quicktime',
+  m4v: 'video/mp4',
   webm: 'video/webm',
 };
 const audioExtensions: Record<string, string> = {
@@ -32,16 +33,21 @@ const audioExtensions: Record<string, string> = {
 
 export const MEDIA_LIMITS = {
   photo: MAX_FILE_BYTES,
-  video: 75 * 1024 * 1024,
+  video: 90 * 1024 * 1024,
   audio: 10 * 1024 * 1024,
 };
 export const MEDIA_ACCEPT = {
   photo: 'image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif',
-  video: 'video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm',
+  video:
+    'video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,.m4v,.mkv,video/x-m4v,video/x-matroska',
   audio: 'audio/webm,audio/mp4,audio/ogg,.webm,.m4a,.mp4,.ogg,.oga',
 };
+export function needsConversion(file: File) {
+  return /\.mkv$/i.test(file.name) || file.type === 'video/x-matroska';
+}
 function normalizedMediaType(file: File, kind: 'video' | 'audio') {
   const type = file.type.split(';')[0].toLowerCase();
+  if (kind === 'video' && type === 'video/x-m4v') return 'video/mp4';
   if (mediaTypes[kind].includes(type)) return type;
   if (type && type !== 'application/octet-stream') return '';
   const extensions = kind === 'video' ? videoExtensions : audioExtensions;
@@ -56,6 +62,8 @@ export function validateSelection(
   if (kind !== 'photo') {
     if (!file.size || (file.size > MEDIA_LIMITS[kind] && !(allowVideoEditing && kind === 'video')))
       return 'Datoteka mora biti manja ili jednaka ' + MEDIA_LIMITS[kind] / 1024 ** 2 + ' MB.';
+    if (kind === 'video' && needsConversion(file))
+      return allowVideoEditing ? null : 'Prvo pretvorite MKV video.';
     if (!normalizedMediaType(file, kind)) return 'Format datoteke nije podržan.';
     return null;
   }

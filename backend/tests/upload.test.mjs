@@ -138,9 +138,9 @@ try {
     assert.deepEqual(quota.map((x) => x.status).sort(), [201, 413])
   );
   const batch = randomUUID();
-  const many = await Promise.all(Array.from({ length: 11 }, () => post('batch', { batch })));
-  check('10 uploads per batch', () => {
-    assert.equal(many.filter((x) => x.status === 201).length, 10);
+  const many = await Promise.all(Array.from({ length: 31 }, () => post('batch', { batch })));
+  check('30 uploads per batch', () => {
+    assert.equal(many.filter((x) => x.status === 201).length, 30);
     assert.equal(many.filter((x) => x.status === 413).length, 1);
   });
   const closed = await post('closed'),
@@ -236,7 +236,7 @@ try {
   });
   const oversizedVideo = await post('demo', {
     ...videoOptions,
-    body: Buffer.alloc(75 * 1024 * 1024 + 1),
+    body: Buffer.alloc(90 * 1024 * 1024 + 1),
   }).catch((error) => {
     if (error.cause?.code !== 'ECONNRESET') throw error;
   });
@@ -279,6 +279,10 @@ try {
     assert.equal(deletion.status, 200);
     assert.equal(removed, null);
   });
+  const boundary = Buffer.alloc(90 * 1024 * 1024);
+  video.copy(boundary);
+  const accepted = await post('demo', { ...videoOptions, body: boundary });
+  check('90 MiB video accepted at boundary', () => assert.equal(accepted.status, 201));
   console.log('All backend upload integration tests passed.');
 } finally {
   await mf.dispose();

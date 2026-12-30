@@ -1,3 +1,4 @@
+import { renderPhoto, orientedRatio, styles, ratios } from './photo-tools';
 import {
   Component,
   ElementRef,
@@ -11,11 +12,20 @@ import {
 } from '@angular/core';
 import { MEDIA_LIMITS } from '../../core/upload.service';
 
+const controls = {
+  zoom: 'Zum',
+  exposureCompensation: 'Ekspozicija',
+  contrast: 'Kontrast',
+  saturation: 'Zasićenje',
+  sharpness: 'Oštrina',
+  brightness: 'Svjetlina senzora',
+};
+type Control = keyof typeof controls;
 export type CaptureKind = 'photo' | 'video';
-const MAX_SECONDS = 60;
+const MAX_SECONDS = 120;
 const STOP_BYTES = MEDIA_LIMITS.video - 4 * 1024 ** 2;
 const AUDIO_BITRATE = 128_000;
-const PHOTO_QUALITY = 0.98;
+
 type StillCapture = new (track: MediaStreamTrack) => { takePhoto(): Promise<Blob> };
 
 function videoRecorder(stream: MediaStream, player: HTMLVideoElement, mbps: number) {
@@ -56,6 +66,48 @@ export class CameraCaptureComponent implements OnDestroy {
   @ViewChild('viewfinder', { static: true }) private viewfinder!: ElementRef<HTMLVideoElement>;
 
   @ViewChild('studio', { static: true }) private studio!: ElementRef<HTMLDialogElement>;
+  readonly styles = styles;
+  readonly ratios = ratios;
+  ratio = 0;
+  style = 0;
+  brightness = 100;
+  saveMirror = false;
+  paused = false;
+  private elapsed = 0;
+  private started = 0;
+  get frameRatio() {
+    return orientedRatio(this.aspect, this.kind === 'photo' ? this.ratio : 0);
+  }
+  get look() {
+    if (this.kind !== 'photo') return 'none';
+    return (
+      (this.style ? styles[this.style].filter + ' ' : '') + 'brightness(' + this.brightness + '%)'
+    );
+  }
+  get estimate() {
+    return Math.min(
+      MAX_SECONDS,
+      Math.floor((STOP_BYTES * 8) / (this.mbps * 1e6 + (this.sound ? AUDIO_BITRATE : 0)))
+    );
+  }
+  async preset(height: number, rate: number) {
+    if (this.busy) return;
+    this.mbps = rate;
+    await this.videoSettings(height, 30);
+  }
+  pause() {
+    const recorder = this.recorder;
+    if (!recorder || this.finishing) return;
+    if (recorder.state === 'recording') {
+      recorder.pause();
+      this.elapsed += Date.now() - this.started;
+      this.paused = true;
+    } else if (recorder.state === 'paused') {
+      recorder.resume();
+      this.started = Date.now();
+      this.paused = false;
+    }
+  }
   mbps = 8;
   sound = true;
   bytes = 0;
@@ -104,7 +156,7 @@ export class CameraCaptureComponent implements OnDestroy {
   torchAvailable = false;
   torch = false;
   ranges: {
-    key: 'zoom' | 'exposureCompensation';
+    key: Control;
     label: string;
     min: number;
     max: number;
@@ -119,28 +171,24 @@ export class CameraCaptureComponent implements OnDestroy {
   }
   private readSettings(track: MediaStreamTrack) {
     const caps = track.getCapabilities?.() as
-      | (MediaTrackCapabilities & {
-          torch?: boolean;
-          zoom?: { min: number; max: number; step?: number };
-          exposureCompensation?: { min: number; max: number; step?: number };
-        })
+      | ({ torch?: boolean } & Partial<
+          Record<Control, { min: number; max: number; step?: number }>
+        >)
       | undefined;
-    const values = track.getSettings() as MediaTrackSettings & {
-      torch?: boolean;
-      zoom?: number;
-      exposureCompensation?: number;
-    };
+    const values = track.getSettings() as MediaTrackSettings & { torch?: boolean } & Partial<
+        Record<Control, number>
+      >;
     this.actualFps = Math.round(values.frameRate || 0);
     this.torchAvailable = caps?.torch === true;
     this.torch = !!values.torch;
     this.ranges = [];
-    for (const key of ['zoom', 'exposureCompensation'] as const) {
+    for (const key of Object.keys(controls) as Control[]) {
       const range = caps?.[key],
         value = values[key];
       if (range && typeof value === 'number' && range.max > range.min)
         this.ranges.push({
           key,
-          label: key === 'zoom' ? 'Zum' : 'Ekspozicija',
+          label: controls[key],
           min: range.min,
           max: range.max,
           step: range.step || 0.1,
@@ -148,7 +196,7 @@ export class CameraCaptureComponent implements OnDestroy {
         });
     }
   }
-  async adjust(key: 'torch' | 'zoom' | 'exposureCompensation', value: number | boolean) {
+  async adjust(key: 'torch' | Control, value: number | boolean) {
     const track = this.stream?.getVideoTracks()[0];
     if (!track || this.busy) return;
     const attempt = this.attempt;
@@ -239,6 +287,7 @@ export class CameraCaptureComponent implements OnDestroy {
     this.opening = false;
     this.ready = false;
     this.recording = false;
+    this.paused = false;
     this.finishing = false;
     this.takingPhoto = false;
     this.seconds = 0;
@@ -368,18 +417,16 @@ export class CameraCaptureComponent implements OnDestroy {
         }
       }
       if (attempt !== this.attempt) return;
-      if (!blob) {
-        const video = this.viewfinder.nativeElement;
-        const canvas = document.createElement('canvas');
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-        const ctx = canvas.getContext('2d');
-        if (!ctx || !canvas.width || !canvas.height) throw new Error('Kamera još nije spremna.');
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        blob = await new Promise<Blob | null>((resolve) =>
-          canvas.toBlob(resolve, 'image/jpeg', PHOTO_QUALITY)
+      const mirror = this.saveMirror && this.facing === 'user';
+      if (!blob || this.ratio || this.style || this.brightness !== 100 || mirror)
+        blob = await renderPhoto(
+          this.viewfinder.nativeElement,
+          blob,
+          this.ratio,
+          this.style,
+          this.brightness,
+          mirror
         );
-      }
       if (attempt !== this.attempt) return;
       if (!blob?.size || blob.size > MEDIA_LIMITS.photo)
         throw new Error('Fotografija je prevelika ili nije spremljena.');
@@ -441,9 +488,15 @@ export class CameraCaptureComponent implements OnDestroy {
       recorder.start(1000);
       this.recording = true;
       this.seconds = 0;
-      const started = Date.now();
+      this.started = Date.now();
+      this.elapsed = 0;
+      this.paused = false;
       this.timer = setInterval(() => {
-        this.seconds = Math.min(MAX_SECONDS, Math.floor((Date.now() - started) / 1000));
+        if (this.paused) return;
+        this.seconds = Math.min(
+          MAX_SECONDS,
+          Math.floor((this.elapsed + Date.now() - this.started) / 1000)
+        );
         if (this.seconds >= MAX_SECONDS) this.stopVideo();
       }, 200);
     } catch {
@@ -454,7 +507,7 @@ export class CameraCaptureComponent implements OnDestroy {
   }
 
   stopVideo() {
-    if (this.recorder?.state === 'recording') {
+    if (this.recorder && this.recorder.state !== 'inactive') {
       this.finishing = true;
       clearInterval(this.timer);
       this.recorder.stop();

@@ -1,10 +1,15 @@
+@if (convert) {
+  <p>MKV prije slanja treba pretvoriti na uređaju. Dostupnost ovisi o kodeku i pregledniku.</p>
+}
 @if (oversized) {
-  <p role="alert">Video prelazi 75 MB. Skratite ga ili smanjite prije slanja.</p>
+  <p role="alert">Video prelazi 90 MB. Skratite ga ili smanjite prije slanja.</p>
 }
 <div class="actions">
   <a [href]="url" [download]="original.name">Spremi original</a>
   @if (!duration && !busy) {
-    <button [disabled]="locked" (click)="edit()">Uredi video</button>
+    <button [disabled]="locked" (click)="edit()">
+      {{ convert ? 'Pripremi MKV' : 'Uredi video' }}
+    </button>
     @if (original !== file) {
       <button [disabled]="locked" (click)="changed.emit(original)">Vrati original</button>
     }
@@ -59,7 +64,7 @@
         [disabled]="locked || length <= 0 || length > 600"
         (click)="preview.pause(); edit(true)"
       >
-        {{ trimmed ? 'Skrati i smanji' : 'Smanji video' }}
+        {{ trimmed ? 'Skrati i smanji' : convert ? 'Pretvori video' : 'Smanji video' }}
       </button>
       <button [disabled]="locked" (click)="closeEditor()">Zatvori</button>
     </div>
