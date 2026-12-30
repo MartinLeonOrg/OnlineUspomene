@@ -284,3 +284,53 @@ progress {
   border: 1px solid #ffffff50;
   font-size: 12px;
 }
+.quick {
+  position: absolute;
+  bottom: calc(120px + env(safe-area-inset-bottom));
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.tools {
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  border-radius: 32px;
+  background: #09110dd9;
+  gap: 3px;
+}
+.tools button {
+  min-width: 42px;
+  height: 42px;
+  padding: 0 6px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.tools .torch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 58px;
+  font-size: 12px;
+}
+.tools button[aria-pressed='true'] {
+  color: #121e17;
+  background: #ffdd85;
+}
+.quick small,
+.fallback {
+  background: #000a;
+  border-radius: 12px;
+  padding: 3px 9px;
+  color: white;
+  font-size: 11px;
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .quick {
+    bottom: 38px;
+    left: max(12px, env(safe-area-inset-left));
+  }
+  .quick small {
+    display: none;
+  }
+}

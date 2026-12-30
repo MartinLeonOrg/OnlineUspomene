@@ -91,9 +91,20 @@ export class EventComponent implements OnInit, OnDestroy {
     this.mediaPreview = '';
   }
 
+  get photoFull() {
+    return this.uploadKind === 'photo' && this.files.length >= this.MAX;
+  }
+  private capturedPhotos = new Set<File>();
+  thumbs = new Map<File, string>();
+  private clearPhotos() {
+    this.thumbs.forEach((url) => URL.revokeObjectURL(url));
+    this.thumbs.clear();
+    this.capturedPhotos.clear();
+  }
   handleCaptured(file: File) {
     if (this.isUploading) return;
     this.setFiles([file]);
+    if (this.uploadKind === 'photo' && this.files.includes(file)) this.capturedPhotos.add(file);
     this.recorded = this.uploadKind === 'video';
   }
 
@@ -129,13 +140,19 @@ export class EventComponent implements OnInit, OnDestroy {
     );
   }
   guardRecording(event: Event) {
-    if (this.recorded && !this.done) event.preventDefault();
+    if ((this.recorded || this.capturedPhotos.size) && !this.done) event.preventDefault();
   }
   get totalMB() {
     return (this.files.reduce((sum, file) => sum + file.size, 0) / 1024 ** 2).toFixed(1);
   }
   removeFile(i: number) {
     if (this.editorOpen || this.isUploading || this.recorded || this.progressCount) return;
+    const file = this.files[i];
+    const url = this.thumbs.get(file);
+    if (url) URL.revokeObjectURL(url);
+    this.thumbs.delete(file);
+    this.capturedPhotos.delete(file);
+    this.selectionError = '';
     this.files.splice(i, 1);
     this.originals.splice(i, 1);
     this.uploadIds.splice(i, 1);
@@ -192,6 +209,7 @@ export class EventComponent implements OnInit, OnDestroy {
   }
   ngOnDestroy() {
     this.clearPreview();
+    this.clearPhotos();
     this.subscription?.unsubscribe();
     this.generation++;
   }
@@ -204,6 +222,7 @@ export class EventComponent implements OnInit, OnDestroy {
     const gen = ++this.generation;
     this.eventSlug = slug;
     this.view = 'home';
+    this.clearPhotos();
     this.files = [];
     this.originals = [];
     this.recorded = false;
@@ -365,22 +384,47 @@ export class EventComponent implements OnInit, OnDestroy {
   handleFiles(files: FileList | null) {
     if (!files?.length || this.editorOpen || this.recorded || this.isUploading || this.cameraActive)
       return;
-    this.clearPreview();
     this.setFiles(Array.from(files));
   }
 
   private setFiles(selected: File[]) {
     const errors = selected.map((file) => validateSelection(file, this.uploadKind, true));
     const valid = selected.filter((_, i) => !errors[i]);
-    const max = this.MAX;
-    this.files = valid.slice(0, max);
-    this.originals = [...this.files];
+    const append = this.uploadKind === 'photo';
+    const space = this.MAX - (append ? this.files.length : 0);
+    const accepted = valid.slice(0, space);
     this.selectionError = [
-      selected.length > max ? 'Odjednom je dozvoljeno najviše ' + max + ' datoteka.' : '',
+      valid.length > space
+        ? 'Za slanje možete odabrati do ' +
+          this.MAX +
+          ' datoteka. Preskočeno: ' +
+          (valid.length - space) +
+          '.'
+        : '',
       ...new Set(errors.filter(Boolean)),
     ]
       .filter(Boolean)
       .join(' ');
+    if (!accepted.length) return;
+    if (append) {
+      if (!this.files.length) this.batchId = crypto.randomUUID();
+      for (const file of accepted) {
+        this.files.push(file);
+        this.originals.push(file);
+        this.uploadIds.push(crypto.randomUUID());
+        if (['image/jpeg', 'image/png', 'image/webp'].includes(file.type))
+          this.thumbs.set(file, URL.createObjectURL(file));
+      }
+    } else {
+      this.files = accepted;
+      this.originals = [...accepted];
+      this.batchId = crypto.randomUUID();
+      this.uploadIds = this.files.map(() => crypto.randomUUID());
+      this.progress = {};
+      this.fileErrors = {};
+      this.successful = 0;
+      this.uploadError = '';
+    }
     this.clearPreview();
     if (
       this.files.length === 1 &&
@@ -389,13 +433,7 @@ export class EventComponent implements OnInit, OnDestroy {
     ) {
       this.mediaPreview = URL.createObjectURL(this.files[0]);
     }
-    this.batchId = crypto.randomUUID();
-    this.uploadIds = this.files.map(() => crypto.randomUUID());
-    this.progress = {};
     this.done = false;
-    this.uploadError = '';
-    this.fileErrors = {};
-    this.successful = 0;
   }
 
   handleDrop(event: DragEvent) {
@@ -407,6 +445,9 @@ export class EventComponent implements OnInit, OnDestroy {
   resetUpload(goHome = false) {
     if (
       this.editorOpen ||
+      (this.capturedPhotos.size > 0 &&
+        !this.done &&
+        !confirm('Odbaciti fotografije koje još nisu poslane?')) ||
       (this.recorded &&
         !this.done &&
         !confirm('Odbaciti snimku? Ako je želite zadržati, prvo spremite original.'))
@@ -415,6 +456,7 @@ export class EventComponent implements OnInit, OnDestroy {
     if (this.isUploading) return;
     this.clearPreview();
     this.cameraActive = false;
+    this.clearPhotos();
     this.files = [];
     this.originals = [];
     this.recorded = false;
@@ -483,6 +525,7 @@ export class EventComponent implements OnInit, OnDestroy {
     this.successful = Object.values(this.progress).filter((v) => v === 100).length;
     this.done = this.successful === this.files.length;
     if (this.done) {
+      this.clearPhotos();
       this.message = '';
       this.clearPreview();
     } else

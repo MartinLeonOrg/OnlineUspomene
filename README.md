@@ -176,3 +176,9 @@ Ukupna kvota događaja, statusi, sigurnosna rezervacija, batch limit i brisanje 
 - Javne R2 adrese ostaju kao u prethodnoj verziji. Zabrana prikaza u galeriji nije isto što i opoziv javne adrese; privatni R2 i autentificirano posluživanje medija ostaju sljedeći sigurnosni korak.
 
 Testirane su sintetičke datoteke (crni video i tihe audio snimke) u `backend/tests/fixtures`; nisu stvarni podaci s događaja.
+
+### Kamera i odabir fotografija
+
+- Gumb Fotografiraj još i odabir iz galerije dodaju fotografije u isti privremeni popis do 30 datoteka. Gost ih šalje zajedno. Osvježavanje stranice može ukloniti neposlane fotografije.
+- Brze kontrole prikazuju zum koji nudi trenutačna kamera. Gumb 0,5× dostupan je samo ako kamera prijavi tu vrijednost. Bez hardverske kontrole koriste se digitalni izrezi 2× i 4×. Za video tada odaberi zum prije snimanja. Svjetlo koristi kontinuiranu LED rasvjetu ako je preglednik podržava.
+- Odabir 4K traži 3840 × 2160, 30 fps i 24 Mb/s. Pregled pokazuje stvarnu rezoluciju ulaznog signala. Na sporijim uređajima koristi 1080p. Pri ciljanih 24 Mb/s očekuj oko 30 sekundi do sigurnosne granice od 86 MiB. Za slanje vrijedi granica od 90 MiB.

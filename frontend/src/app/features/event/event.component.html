@@ -315,7 +315,8 @@
             @if (!recorded) {
               <app-camera-capture
                 [kind]="uploadKind"
-                [disabled]="isUploading || editorOpen"
+                [count]="files.length"
+                [disabled]="isUploading || editorOpen || photoFull"
                 (activeChange)="cameraActive = $event"
                 (captured)="handleCaptured($event)"
               />
@@ -325,7 +326,12 @@
                   zatim odaberite <strong>„Medijateka fotografija”</strong>. Opcija „Snimi
                   videozapis” može smanjiti kvalitetu.
                 } @else {
-                  Za najbolju kvalitetu odaberite fotografiju snimljenu kamerom mobitela.
+                  @if (files.length) {
+                    Fotografije ostaju u odabiru dok je stranica otvorena. Za spremanje u galeriju
+                    pritisnite „Pošalji fotografije”.
+                  } @else {
+                    Za najbolju kvalitetu odaberite fotografiju snimljenu kamerom mobitela.
+                  }
                 }
               </p>
               @if (!cameraActive) {
@@ -378,7 +384,11 @@
                   <div style="font-size: 15px; color: var(--text-soft); font-style: italic">
                     {{
                       files.length
-                        ? 'Odabrano datoteka: ' + files.length
+                        ? uploadKind === 'photo'
+                          ? photoFull
+                            ? 'Odabrano svih 30 fotografija'
+                            : 'Dodaj još iz galerije'
+                          : 'Odabrano datoteka: ' + files.length
                         : uploadKind === 'video'
                           ? 'Odaberi postojeći video'
                           : 'Odaberi original iz galerije'
@@ -390,7 +400,7 @@
                   <input
                     (click)="$event.stopPropagation()"
                     #fileInput
-                    [disabled]="editorOpen || isUploading"
+                    [disabled]="editorOpen || isUploading || photoFull"
                     type="file"
                     multiple
                     [accept]="accept[uploadKind]"
@@ -442,29 +452,33 @@
                       border-bottom: 1px solid rgba(118, 145, 123, 0.15);
                     "
                   >
-                    <svg
-                      width="14"
-                      height="14"
-                      viewBox="0 0 14 14"
-                      fill="none"
-                      style="opacity: 0.4; flex-shrink: 0"
-                    >
-                      <rect
-                        x="1"
-                        y="1"
-                        width="12"
-                        height="12"
-                        rx="2"
-                        stroke="#76917b"
-                        stroke-width="1.2"
-                      ></rect>
-                      <circle cx="4.5" cy="4.5" r="1" fill="#76917b"></circle>
-                      <path
-                        d="M1 9.5L4 6.5L6.5 9L9.5 5.5L13 9.5"
-                        stroke="#76917b"
-                        stroke-width="1.1"
-                      ></path>
-                    </svg>
+                    @if (thumbs.get(f); as url) {
+                      <img class="thumb" [src]="url" loading="lazy" decoding="async" alt="" />
+                    } @else {
+                      <svg
+                        width="14"
+                        height="14"
+                        viewBox="0 0 14 14"
+                        fill="none"
+                        style="opacity: 0.4; flex-shrink: 0"
+                      >
+                        <rect
+                          x="1"
+                          y="1"
+                          width="12"
+                          height="12"
+                          rx="2"
+                          stroke="#76917b"
+                          stroke-width="1.2"
+                        ></rect>
+                        <circle cx="4.5" cy="4.5" r="1" fill="#76917b"></circle>
+                        <path
+                          d="M1 9.5L4 6.5L6.5 9L9.5 5.5L13 9.5"
+                          stroke="#76917b"
+                          stroke-width="1.1"
+                        ></path>
+                      </svg>
+                    }
                     <span
                       style="
                         flex: 1;

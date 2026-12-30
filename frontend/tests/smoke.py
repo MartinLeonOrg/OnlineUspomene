@@ -185,8 +185,23 @@ with sync_playwright() as p:
         return img.naturalWidth===img.naturalHeight && data.every((v,i)=> i%4!==0 || Math.abs(v-data[i+1])+Math.abs(v-data[i+2])<6);
     }''')
     assert page.locator('.viewfinder').evaluate('v => v.srcObject === null')
+    first=page.locator('.thumb').first.get_attribute('src')
+    page.get_by_role('button',name='Fotografiraj još').click()
+    expect(page.get_by_role('button',name='Svjetlo kamere')).to_be_visible()
+    page.get_by_role('button',name='2×',exact=True).click()
+    expect(page.get_by_role('button',name='2×',exact=True)).to_have_attribute('aria-pressed','true')
+    page.get_by_role('button',name='Snimi fotografiju',exact=True).click()
+    expect(page.locator('.thumb')).to_have_count(2,timeout=15000)
+    assert page.locator('.thumb').first.get_attribute('src')==first
+    page.locator('input[type=file]').set_input_files([dict(name='extra.png',mimeType='image/png',buffer=png)])
+    expect(page.locator('.thumb')).to_have_count(3)
+    page.get_by_role('button',name='Ukloni datoteku 3',exact=True).click()
+    expect(page.locator('.thumb')).to_have_count(2)
+    before=uploads
     with page.expect_request(lambda r:r.method=='POST' and r.url.endswith('/upload') and not r.url.endswith('/media/upload')) as photo_request:
         page.get_by_role('button',name='Pošalji fotografije').click()
+    expect(page.get_by_text('Vaše uspomene uspješno su dodane',exact=False)).to_be_visible()
+    assert uploads==before+2
     assert photo_request.value.headers['content-type'].startswith('image/')
     photo_bytes = last_blob()
     assert len(photo_bytes) > 100
@@ -201,10 +216,17 @@ with sync_playwright() as p:
     page.get_by_role('button',name='Postavke kamere').click()
     page.get_by_role('button',name='Ispuni zaslon').click()
     assert page.locator('.viewfinder').evaluate('v => v.clientHeight >= innerHeight-1 && v.clientWidth >= innerWidth-1')
+    page.get_by_role('button',name='4K',exact=True).click()
+    expect(page.get_by_role('button',name='4K',exact=True)).to_have_attribute('aria-pressed','true')
+    expect(page.locator('.dock')).to_contain_text('24 Mb/s')
+    page.wait_for_function("document.querySelector('.viewfinder')?.videoWidth > 0 && document.querySelector('.top').innerText.includes('× ')")
+    assert '4K' in page.locator('.top').inner_text() or page.locator('.viewfinder').evaluate('v=> Math.max(v.videoWidth,v.videoHeight)<3840 || Math.min(v.videoWidth,v.videoHeight)<2160')
     page.get_by_role('button',name='12',exact=True).click()
     expect(page.locator('.dock')).to_contain_text('12 Mb/s')
     page.get_by_role('button',name='720p').click()
     expect(page.get_by_role('button',name='720p')).to_have_attribute('aria-pressed','true')
+    page.get_by_role('button',name='Postavke kamere').click()
+    page.get_by_role('button',name='2×',exact=True).click()
     page.get_by_role('button',name='Započni snimanje videa').click()
     expect(page.get_by_role('status').filter(has_text='Snimanje')).to_be_visible()
     expect(page.locator('dialog[open]')).to_be_visible()

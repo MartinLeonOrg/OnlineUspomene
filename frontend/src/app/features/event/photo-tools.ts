@@ -47,7 +47,8 @@ export async function renderPhoto(
   ratio: number,
   style: number,
   brightness: number,
-  mirror: boolean
+  mirror: boolean,
+  zoom: number
 ) {
   const bitmap =
     still && typeof createImageBitmap === 'function'
@@ -56,8 +57,8 @@ export async function renderPhoto(
   const w = bitmap?.width || video.videoWidth,
     h = bitmap?.height || video.videoHeight;
   const target = orientedRatio(w / h, ratio);
-  const width = Math.round(Math.min(w, h * target)),
-    height = Math.round(Math.min(h, w / target));
+  const width = Math.round(Math.min(w, h * target) / zoom),
+    height = Math.round(Math.min(h, w / target) / zoom);
   const canvas = document.createElement('canvas');
   try {
     canvas.width = width;

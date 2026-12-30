@@ -33,7 +33,8 @@ function videoRecorder(stream: MediaStream, player: HTMLVideoElement, mbps: numb
     /iPhone|iPad|iPod/.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const sound = stream.getAudioTracks().length > 0;
-  const h264 = 'video/mp4;codecs=avc1.42E028' + (sound ? ',mp4a.40.2' : '');
+  const level = Math.max(player.videoWidth, player.videoHeight) > 1920 ? '640034' : '42E02A';
+  const h264 = 'video/mp4;codecs=avc1.' + level + (sound ? ',mp4a.40.2' : '');
   const vp8 = 'video/webm;codecs=vp8' + (sound ? ',opus' : '');
   const formats = appleMobile
     ? [h264, 'video/mp4', vp8, 'video/webm']
@@ -60,6 +61,7 @@ function videoRecorder(stream: MediaStream, player: HTMLVideoElement, mbps: numb
 })
 export class CameraCaptureComponent implements OnDestroy {
   @Input({ required: true }) kind: CaptureKind = 'photo';
+  @Input() count = 0;
   @Input() disabled = false;
   @Output() activeChange = new EventEmitter<boolean>();
   @Output() captured = new EventEmitter<File>();
@@ -164,6 +166,78 @@ export class CameraCaptureComponent implements OnDestroy {
     value: number;
   }[] = [];
   private countdownTimer?: ReturnType<typeof setInterval>;
+  digitalZoom = 1;
+  private cropFrame = 0;
+  private cropTrack?: MediaStreamTrack;
+  actual4k = false;
+  get quickBusy() {
+    return (
+      this.opening ||
+      this.adjusting ||
+      this.takingPhoto ||
+      this.finishing ||
+      this.countdown > 0 ||
+      !this.ready
+    );
+  }
+  get zoomRange() {
+    return this.ranges.find((x) => x.key === 'zoom');
+  }
+  get zoomSteps() {
+    const range = this.zoomRange;
+    if (!range)
+      return this.kind === 'photo' ||
+        typeof HTMLCanvasElement.prototype.captureStream === 'function'
+        ? [1, 2, 4]
+        : [1];
+    return [0.5, 1, 2, 4].filter(
+      (z) =>
+        z >= range.min &&
+        z <= range.max &&
+        Math.abs((z - range.min) / range.step - Math.round((z - range.min) / range.step)) < 0.001
+    );
+  }
+  get zoom() {
+    return this.zoomRange?.value ?? this.digitalZoom;
+  }
+  get zoomLocked() {
+    return this.quickBusy || (!this.zoomRange && this.recording && !this.cropTrack);
+  }
+  selectZoom(value: number) {
+    if (this.zoomLocked || !this.zoomSteps.includes(value)) return;
+    if (this.zoomRange) void this.adjust('zoom', value);
+    else this.digitalZoom = value;
+  }
+  private recordingSource(stream: MediaStream, video: HTMLVideoElement) {
+    if (this.digitalZoom === 1) return stream;
+    const canvas = document.createElement('canvas');
+    const width = (canvas.width = 2 * Math.floor(video.videoWidth / 2));
+    const height = (canvas.height = 2 * Math.floor(video.videoHeight / 2));
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (!ctx) throw new Error('Zum nije dostupan');
+    const draw = () => {
+      const w = video.videoWidth / this.digitalZoom,
+        h = video.videoHeight / this.digitalZoom;
+      if (video.readyState >= 2 && w && h)
+        ctx.drawImage(
+          video,
+          (video.videoWidth - w) / 2,
+          (video.videoHeight - h) / 2,
+          w,
+          h,
+          0,
+          0,
+          width,
+          height
+        );
+      this.cropFrame = requestAnimationFrame(draw);
+    };
+    this.zone.runOutsideAngular(draw);
+    this.cropTrack = canvas
+      .captureStream(Math.min(this.actualFps || this.fps, this.fps))
+      .getVideoTracks()[0];
+    return new MediaStream([this.cropTrack, ...stream.getAudioTracks()]);
+  }
   get busy() {
     return (
       this.opening || this.adjusting || this.recording || this.takingPhoto || this.countdown > 0
@@ -198,7 +272,7 @@ export class CameraCaptureComponent implements OnDestroy {
   }
   async adjust(key: 'torch' | Control, value: number | boolean) {
     const track = this.stream?.getVideoTracks()[0];
-    if (!track || this.busy) return;
+    if (!track || this.quickBusy) return;
     const attempt = this.attempt;
     this.adjusting = true;
     this.error = '';
@@ -245,6 +319,10 @@ export class CameraCaptureComponent implements OnDestroy {
   }
   async videoSettings(height: number, fps: number) {
     if (this.busy) return;
+    if (height === 2160 && this.videoHeight !== 2160) {
+      this.mbps = 24;
+      fps = 30;
+    } else if (height !== 2160 && this.mbps === 24) this.mbps = 12;
     this.videoHeight = height;
     this.fps = fps;
     await this.open();
@@ -253,6 +331,9 @@ export class CameraCaptureComponent implements OnDestroy {
     const video = this.viewfinder.nativeElement;
     if (!this.stream || !video.videoWidth || !video.videoHeight) return;
     this.ready = true;
+    this.actual4k =
+      Math.max(video.videoWidth, video.videoHeight) >= 3840 &&
+      Math.min(video.videoWidth, video.videoHeight) >= 2160;
     this.aspect = video.videoWidth / video.videoHeight;
     this.resolution = video.videoWidth + ' × ' + video.videoHeight;
   }
@@ -262,6 +343,12 @@ export class CameraCaptureComponent implements OnDestroy {
     clearInterval(this.countdownTimer);
     this.countdown = 0;
     this.adjusting = false;
+    cancelAnimationFrame(this.cropFrame);
+    this.cropTrack?.stop();
+    this.cropTrack = undefined;
+    this.digitalZoom = 1;
+    this.actual4k = false;
+    this.torch = false;
     this.torchAvailable = false;
     this.ranges = [];
     this.actualFps = 0;
@@ -418,14 +505,22 @@ export class CameraCaptureComponent implements OnDestroy {
       }
       if (attempt !== this.attempt) return;
       const mirror = this.saveMirror && this.facing === 'user';
-      if (!blob || this.ratio || this.style || this.brightness !== 100 || mirror)
+      if (
+        !blob ||
+        this.ratio ||
+        this.style ||
+        this.brightness !== 100 ||
+        mirror ||
+        this.digitalZoom !== 1
+      )
         blob = await renderPhoto(
           this.viewfinder.nativeElement,
           blob,
           this.ratio,
           this.style,
           this.brightness,
-          mirror
+          mirror,
+          this.digitalZoom
         );
       if (attempt !== this.attempt) return;
       if (!blob?.size || blob.size > MEDIA_LIMITS.photo)
@@ -447,7 +542,11 @@ export class CameraCaptureComponent implements OnDestroy {
     this.error = '';
     const attempt = this.attempt;
     try {
-      const recorder = videoRecorder(this.stream, this.viewfinder.nativeElement, this.mbps);
+      const recorder = videoRecorder(
+        this.recordingSource(this.stream, this.viewfinder.nativeElement),
+        this.viewfinder.nativeElement,
+        this.mbps
+      );
       this.recorder = recorder;
       const chunks: Blob[] = [];
       let bytes = 0;
