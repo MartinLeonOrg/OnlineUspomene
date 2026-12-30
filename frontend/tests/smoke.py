@@ -176,21 +176,30 @@ with sync_playwright() as p:
     page.get_by_role('button', name='3 s',exact=True).click()
     page.get_by_role('button',name='Snimi fotografiju',exact=True).click()
     expect(page.locator('.frame strong')).to_be_visible()
-    expect(page.locator('.upload-preview img')).to_be_visible(timeout=15000)
-    page.wait_for_function("document.querySelector('.upload-preview img')?.naturalWidth > 0")
-    assert page.locator('.upload-preview img').evaluate('''img=>{
+    expect(page.locator('.counter')).to_have_text('1 / 30',timeout=15000)
+    page.evaluate("window.firstTrack=document.querySelector('.viewfinder').srcObject.getVideoTracks()[0]")
+    page.get_by_role('button',name='Pregled zadnje fotografije').click()
+    expect(page.locator('.review img')).to_be_visible()
+    page.wait_for_function("document.querySelector('.review img')?.naturalWidth > 0")
+    assert page.locator('.review img').evaluate('''img=>{
         const c=document.createElement('canvas'), ctx=c.getContext('2d');
         ctx.drawImage(img,0,0,10,10);
         const data=ctx.getImageData(0,0,10,10).data;
         return img.naturalWidth===img.naturalHeight && data.every((v,i)=> i%4!==0 || Math.abs(v-data[i+1])+Math.abs(v-data[i+2])<6);
     }''')
-    assert page.locator('.viewfinder').evaluate('v => v.srcObject === null')
-    first=page.locator('.thumb').first.get_attribute('src')
-    page.get_by_role('button',name='Fotografiraj još').click()
+    first=page.locator('.review img').get_attribute('src')
+    page.get_by_role('button',name='Nastavi fotografirati').click()
+    page.get_by_role('button',name='Postavke kamere').click()
+    page.get_by_role('button',name='Bez',exact=True).click()
+    page.get_by_role('button',name='Postavke kamere').click()
     expect(page.get_by_role('button',name='Svjetlo kamere')).to_be_visible()
     page.get_by_role('button',name='2×',exact=True).click()
     expect(page.get_by_role('button',name='2×',exact=True)).to_have_attribute('aria-pressed','true')
     page.get_by_role('button',name='Snimi fotografiju',exact=True).click()
+    expect(page.locator('.counter')).to_have_text('2 / 30',timeout=15000)
+    assert page.locator('.viewfinder').evaluate('v=>v.srcObject.getVideoTracks()[0]===window.firstTrack && window.firstTrack.readyState==="live"')
+    page.get_by_role('button',name='Gotovo',exact=True).click()
+    assert page.locator('.viewfinder').evaluate('v => v.srcObject === null && window.firstTrack.readyState==="ended"')
     expect(page.locator('.thumb')).to_have_count(2,timeout=15000)
     assert page.locator('.thumb').first.get_attribute('src')==first
     page.locator('input[type=file]').set_input_files([dict(name='extra.png',mimeType='image/png',buffer=png)])

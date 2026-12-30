@@ -316,6 +316,7 @@
               <app-camera-capture
                 [kind]="uploadKind"
                 [count]="files.length"
+                [lastPhoto]="thumbs.get(files[files.length - 1])"
                 [disabled]="isUploading || editorOpen || photoFull"
                 (activeChange)="cameraActive = $event"
                 (captured)="handleCaptured($event)"
@@ -327,6 +328,9 @@
                   videozapis” može smanjiti kvalitetu.
                 } @else {
                   @if (files.length) {
+                    @if (photoFull) {
+                      Odabrano je svih 30 fotografija.
+                    }
                     Fotografije ostaju u odabiru dok je stranica otvorena. Za spremanje u galeriju
                     pritisnite „Pošalji fotografije”.
                   } @else {

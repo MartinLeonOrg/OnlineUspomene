@@ -3,7 +3,7 @@
     {{
       kind === 'photo'
         ? count
-          ? 'Fotografiraj još · ' + count + ' / 30'
+          ? 'Fotografiraj još · ' + count + ' / ' + maxFiles
           : 'Fotografiraj kamerom'
         : 'Snimi video kamerom'
     }}
@@ -11,14 +11,18 @@
 }
 <dialog #studio class="live" aria-label="Kamera" (cancel)="$event.preventDefault(); dismiss()">
   @if (active) {
-    <div class="top">
-      <button
-        (click)="dismiss()"
-        [disabled]="takingPhoto || finishing"
-        [attr.aria-label]="recording ? 'Završi i pregledaj' : 'Odustani od kamere'"
-      >
-        ×
-      </button>
+    <div class="top" [attr.inert]="reviewing ? '' : null">
+      @if (kind === 'photo' && count) {
+        <button class="finish" [disabled]="takingPhoto" (click)="close()">Gotovo</button>
+      } @else {
+        <button
+          (click)="dismiss()"
+          [disabled]="takingPhoto || finishing"
+          [attr.aria-label]="recording ? 'Završi i pregledaj' : 'Odustani od kamere'"
+        >
+          ×
+        </button>
+      }
       @if (recording) {
         <span role="status" class="rec" [class.warning]="remaining <= 10"
           >{{ paused ? 'Ⅱ Pauza' : '● Snimanje' }} · {{ size }} MB<br />Još oko
@@ -27,12 +31,17 @@
       } @else if (opening) {
         <span role="status">Otvaram kameru…</span>
       } @else {
-        <span
-          >{{ actual4k ? '4K · ' : '' }}{{ resolution }}
-          @if (kind === 'video' && actualFps) {
-            · {{ actualFps }} fps
+        <span class="summary">
+          @if (kind === 'photo') {
+            <strong role="status" class="counter">{{ count }} / {{ maxFiles }}</strong>
           }
-        </span>
+          <span
+            >{{ actual4k ? '4K · ' : '' }}{{ resolution }}
+            @if (kind === 'video' && actualFps) {
+              · {{ actualFps }} fps
+            }
+          </span></span
+        >
       }
       <button
         (click)="settingsOpen = !settingsOpen"
@@ -72,8 +81,25 @@
     }
   </div>
   @if (active) {
+    @if (kind === 'photo' && lastPhoto && !settingsOpen && ready) {
+      <button
+        class="last-photo"
+        aria-label="Pregled zadnje fotografije"
+        [disabled]="busy || reviewing"
+        (click)="reviewing = true"
+      >
+        <img [src]="lastPhoto" alt="" />
+      </button>
+      @if (reviewing) {
+        <div class="review">
+          <img [src]="lastPhoto" alt="Zadnja fotografija" />
+          <button (click)="reviewing = false">Nastavi fotografirati</button>
+          <button (click)="close()">Gotovo</button>
+        </div>
+      }
+    }
     @if (!settingsOpen && ready) {
-      <div class="quick">
+      <div class="quick" [attr.inert]="reviewing ? '' : null">
         @if (kind === 'video' && videoHeight === 2160 && !actual4k) {
           <span class="fallback">4K nije dostupan · {{ resolution }}</span>
         }
@@ -280,7 +306,7 @@
         }
       </div>
     }
-    <div class="dock">
+    <div class="dock" [attr.inert]="reviewing ? '' : null">
       @if (kind === 'photo') {
         <button
           class="look"
@@ -304,7 +330,7 @@
         <button
           class="shutter"
           [class.movie]="kind === 'video'"
-          [disabled]="!ready || busy"
+          [disabled]="disabled || !ready || busy"
           (click)="shoot()"
           [attr.aria-label]="kind === 'photo' ? 'Snimi fotografiju' : 'Započni snimanje videa'"
         ></button>

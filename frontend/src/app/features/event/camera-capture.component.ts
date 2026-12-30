@@ -10,7 +10,7 @@ import {
   ViewChild,
   inject,
 } from '@angular/core';
-import { MEDIA_LIMITS } from '../../core/upload.service';
+import { MEDIA_LIMITS, MAX_FILES } from '../../core/upload.service';
 
 const controls = {
   zoom: 'Zum',
@@ -62,6 +62,9 @@ function videoRecorder(stream: MediaStream, player: HTMLVideoElement, mbps: numb
 export class CameraCaptureComponent implements OnDestroy {
   @Input({ required: true }) kind: CaptureKind = 'photo';
   @Input() count = 0;
+  @Input() lastPhoto?: string;
+  readonly maxFiles = MAX_FILES;
+  reviewing = false;
   @Input() disabled = false;
   @Output() activeChange = new EventEmitter<boolean>();
   @Output() captured = new EventEmitter<File>();
@@ -127,6 +130,10 @@ export class CameraCaptureComponent implements OnDestroy {
     return (this.bytes / 1024 ** 2).toFixed(1);
   }
   dismiss() {
+    if (this.reviewing) {
+      this.reviewing = false;
+      return;
+    }
     if (this.recording) this.stopVideo();
     else if (!this.takingPhoto) this.close();
   }
@@ -302,7 +309,7 @@ export class CameraCaptureComponent implements OnDestroy {
     }
   }
   shoot() {
-    if (!this.ready || this.busy) return;
+    if (!this.ready || this.busy || this.disabled || this.reviewing) return;
     this.settingsOpen = false;
     const capture = () => (this.kind === 'video' ? this.startVideo() : void this.takePhoto());
     if (!this.delay) {
@@ -385,6 +392,7 @@ export class CameraCaptureComponent implements OnDestroy {
     this.release();
     this.studio.nativeElement.close();
     this.active = false;
+    this.reviewing = false;
     this.settingsOpen = false;
     this.error = '';
     this.activeChange.emit(false);
@@ -476,7 +484,7 @@ export class CameraCaptureComponent implements OnDestroy {
   private acceptCapture(blob: Blob, name: string) {
     const type = blob.type.split(';')[0].trim().toLowerCase();
     const file = new File([blob], name, { type });
-    this.close();
+    if (this.kind === 'video' || this.count + 1 >= MAX_FILES) this.close();
     this.captured.emit(file);
   }
 
