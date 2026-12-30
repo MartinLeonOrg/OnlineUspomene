@@ -55,6 +55,26 @@ export class ApiService {
   getEvent(slug: string) {
     return this.request<PublicEvent>('GET', '/events/' + encodeURIComponent(slug));
   }
+  book(slug: string) {
+    return this.request<{ id: number; guest: string; message: string }[]>(
+      'GET',
+      '/events/' + encodeURIComponent(slug) + '/book'
+    );
+  }
+  sign(slug: string, guest: string, message: string, visitor: string) {
+    return this.request('POST', '/events/' + encodeURIComponent(slug) + '/book', {
+      guest,
+      message,
+      visitor,
+    });
+  }
+  react(slug: string, id: number, liked: boolean, visitor: string) {
+    return this.request<{ hearts: number }>(
+      'POST',
+      '/events/' + encodeURIComponent(slug) + '/heart/' + id,
+      { liked, visitor }
+    );
+  }
   getPhotos(slug: string) {
     return this.request<Photo[]>('GET', '/events/' + encodeURIComponent(slug) + '/media');
   }

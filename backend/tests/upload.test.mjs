@@ -10,6 +10,7 @@ const mf = new Miniflare(
   convertV4MiniflareOptions({
     modules: [
       { type: 'ESModule', path: join(root, 'src/index.js') },
+      { type: 'ESModule', path: join(root, 'src/options.js') },
       { type: 'ESModule', path: join(root, 'src/upload.js') },
     ],
     modulesRoot: root,
@@ -29,7 +30,11 @@ let n = 0;
 try {
   const db = await mf.getD1Database('online_uspomene_db');
   const r2 = await mf.getR2Bucket('PHOTOS');
-  for (const file of ['tests/live-schema-fixture.sql', 'migrations/0002_upload_safety.sql']) {
+  for (const file of [
+    'tests/live-schema-fixture.sql',
+    'migrations/0002_upload_safety.sql',
+    'migrations/0003_event_options.sql',
+  ]) {
     const sql = (await readFile(join(root, file), 'utf8')).replace(/^\s*--.*$/gm, '');
     for (const stmt of sql
       .split(';')
@@ -63,6 +68,7 @@ try {
       body = png,
       type = 'image/png',
       path = '/upload',
+      challenge = '',
     } = {}
   ) => {
     const response = await mf.dispatchFetch(url + '/events/' + slug + path, {
@@ -71,6 +77,7 @@ try {
         'Content-Type': type,
         'Content-Length': String(body.length),
         'X-Upload-Id': id,
+        'X-Challenge': encodeURIComponent(challenge),
         'X-Upload-Batch': batch,
         'X-File-Name': encodeURIComponent('test.png'),
         'X-Guest-Name': encodeURIComponent('Test gost'),
@@ -283,6 +290,79 @@ try {
   video.copy(boundary);
   const accepted = await post('demo', { ...videoOptions, body: boundary });
   check('90 MiB video accepted at boundary', () => assert.equal(accepted.status, 201));
+  const submit = async (path, data, auth = false) => {
+    const body = JSON.stringify(data);
+    const res = await mf.dispatchFetch(url + path, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Content-Length': String(Buffer.byteLength(body)),
+        ...(auth ? { 'X-Admin-Key': 'local-test-key' } : {}),
+      },
+      body,
+    });
+    return { status: res.status, data: await res.json() };
+  };
+  const opts = {
+    video: false,
+    tasks: true,
+    challenges: ['Prvi ples'],
+    hearts: true,
+    book: true,
+    zip: true,
+    booth: true,
+  };
+  const created = await submit('/admin/events', { name: 'Party', options: opts }, true);
+  assert.equal(created.status, 201);
+  const prefix = '/events/' + created.data.slug;
+  const editPath = '/admin/events/' + created.data.id;
+  const config = await get(prefix);
+  check('options stored and published', () => {
+    assert.equal(config.data.options.video, false);
+    assert.deepEqual(config.data.options.challenges, opts.challenges);
+  });
+  assert.equal((await post(created.data.slug, videoOptions)).status, 403);
+  assert.equal((await post(created.data.slug, { challenge: 'Fake' })).status, 400);
+  const submitted = await post(created.data.slug, { challenge: 'Prvi ples' });
+  const taskGallery = await get(prefix + '/media');
+  check('disabled video, challenge enforcement and photo label', () => {
+    assert.equal(submitted.status, 201);
+    assert.equal(taskGallery.data[0].challenge, 'Prvi ples');
+  });
+  const visitor = randomUUID(),
+    heart = prefix + '/heart/' + submitted.data.id;
+  assert.equal((await submit(heart, { visitor, liked: true })).data.hearts, 1);
+  assert.equal((await submit(heart, { visitor, liked: true })).data.hearts, 1);
+  assert.equal((await submit(heart, { visitor, liked: false })).data.hearts, 0);
+  const bytes = await mf.dispatchFetch(url + prefix + '/original/' + submitted.data.id);
+  assert.deepEqual(Buffer.from(await bytes.arrayBuffer()), png);
+  assert.equal(
+    (await submit(prefix + '/book', { visitor, guest: 'Ivan', message: 'Bravo!' })).status,
+    200
+  );
+  await submit(prefix + '/book', { visitor, guest: 'Ivan', message: 'Sretno!' });
+  const book = await get(prefix + '/book');
+  check('hearts, original bytes and single note per visitor', () => {
+    assert.equal(book.data.length, 1);
+    assert.equal(book.data[0].message, 'Sretno!');
+  });
+  assert.equal(
+    (await submit(editPath, { options: { tasks: true, challenges: [] } }, true)).status,
+    400
+  );
+  assert.equal(
+    (await submit(editPath, { options: { cover: 'javascript:alert(1)' } }, true)).status,
+    400
+  );
+  assert.equal(
+    (await submit(editPath, { options: { gallery: false, photos: false } }, true)).status,
+    200
+  );
+  assert.equal((await post(created.data.slug)).status, 403);
+  assert.equal((await submit(heart, { visitor, liked: true })).status, 403);
+  assert.equal((await get(prefix + '/book')).status, 403);
+  const hidden = await get(prefix + '/media');
+  check('edited settings enforce guest permissions', () => assert.equal(hidden.status, 403));
   console.log('All backend upload integration tests passed.');
 } finally {
   await mf.dispose();

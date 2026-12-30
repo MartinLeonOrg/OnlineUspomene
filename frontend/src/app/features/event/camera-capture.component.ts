@@ -1,3 +1,5 @@
+import { EventOptions, eventOptions } from '../../core/event-options';
+import { collage } from './booth';
 import { renderPhoto, orientedRatio, styles, ratios } from './photo-tools';
 import {
   Component,
@@ -61,6 +63,107 @@ function videoRecorder(stream: MediaStream, player: HTMLVideoElement, mbps: numb
 })
 export class CameraCaptureComponent implements OnDestroy {
   @Input({ required: true }) kind: CaptureKind = 'photo';
+  @Input() options: EventOptions = eventOptions();
+  @Input() caption = '';
+  @Input() date = '';
+  booth = false;
+  shots: Blob[] = [];
+  private hold?: ReturnType<typeof setTimeout>;
+  private bursting = false;
+  private skip = false;
+  private pinch = 0;
+  private initialZoom = 1;
+  private touch?: { x: number; y: number };
+  press(e: PointerEvent) {
+    this.skip = false;
+    if (
+      !this.options.burst ||
+      this.booth ||
+      this.kind !== 'photo' ||
+      this.busy ||
+      !this.ready ||
+      this.disabled ||
+      !e.isPrimary ||
+      e.button !== 0
+    )
+      return;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    this.hold = setTimeout(() => {
+      this.bursting = true;
+      this.skip = true;
+      void this.takePhoto();
+    }, 450);
+  }
+  lift() {
+    clearTimeout(this.hold);
+    this.bursting = false;
+  }
+  trigger(e: MouseEvent) {
+    if (this.skip && e.detail) {
+      this.skip = false;
+      return;
+    }
+    this.shoot();
+  }
+  touchStart(e: TouchEvent) {
+    if (!this.options.gestures) return;
+    const [a, b] = Array.from(e.touches);
+    this.touch = b ? undefined : { x: a.clientX, y: a.clientY };
+    if (b) {
+      this.pinch = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      this.initialZoom = this.zoom;
+    }
+  }
+  touchMove(e: TouchEvent) {
+    if (!this.options.gestures) return;
+    const [a, b] = Array.from(e.touches);
+    if (this.touch && Math.hypot(a.clientX - this.touch.x, a.clientY - this.touch.y) > 10)
+      this.touch = undefined;
+    if (!b || !this.pinch || this.zoomLocked) return;
+    const scale =
+      (this.initialZoom * Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)) / this.pinch;
+    const r = this.zoomRange;
+    if (r)
+      void this.adjust(
+        'zoom',
+        Math.min(r.max, Math.max(r.min, r.min + Math.round((scale - r.min) / r.step) * r.step))
+      );
+    else if (this.zoomSteps.length > 1)
+      this.digitalZoom = Math.min(4, Math.max(1, Math.round(scale * 10) / 10));
+  }
+  async focus(e: TouchEvent) {
+    const point = this.touch;
+    this.touch = undefined;
+    this.pinch = 0;
+    const track = this.stream?.getVideoTracks()[0];
+    if (!point || !track || this.quickBusy || e.touches.length) return;
+    const caps = track.getCapabilities?.() as { pointsOfInterest?: unknown; focusMode?: string[] };
+    if (!caps?.pointsOfInterest && !caps?.focusMode?.includes('single-shot')) {
+      this.error = 'Fokus na dodir nije dostupan na ovoj kameri.';
+      return;
+    }
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const x = (point.x - box.left) / box.width,
+      y = (point.y - box.top) / box.height;
+    const p = {
+      x: 0.5 + ((x - 0.5) * (this.mirror && this.facing === 'user' ? -1 : 1)) / this.digitalZoom,
+      y: 0.5 + (y - 0.5) / this.digitalZoom,
+    };
+    try {
+      await track.applyConstraints({
+        ...track.getConstraints(),
+        advanced: [
+          {
+            pointsOfInterest: [p],
+            ...(caps.focusMode?.includes('single-shot') ? { focusMode: 'single-shot' } : {}),
+          } as MediaTrackConstraintSet,
+        ],
+      });
+      this.error = '';
+    } catch {
+      this.error = 'Ova kamera ne podržava odabranu točku fokusa.';
+    }
+  }
   @Input() count = 0;
   @Input() lastPhoto?: string;
   readonly maxFiles = MAX_FILES;
@@ -312,11 +415,11 @@ export class CameraCaptureComponent implements OnDestroy {
     if (!this.ready || this.busy || this.disabled || this.reviewing) return;
     this.settingsOpen = false;
     const capture = () => (this.kind === 'video' ? this.startVideo() : void this.takePhoto());
-    if (!this.delay) {
+    if (!this.delay && !this.booth) {
       capture();
       return;
     }
-    this.countdown = this.delay;
+    this.countdown = this.delay || 3;
     this.countdownTimer = setInterval(() => {
       if (--this.countdown === 0) {
         clearInterval(this.countdownTimer);
@@ -346,6 +449,8 @@ export class CameraCaptureComponent implements OnDestroy {
   }
 
   private release() {
+    this.lift();
+    this.shots = [];
     this.attempt++;
     clearInterval(this.countdownTimer);
     this.countdown = 0;
@@ -484,7 +589,12 @@ export class CameraCaptureComponent implements OnDestroy {
   private acceptCapture(blob: Blob, name: string) {
     const type = blob.type.split(';')[0].trim().toLowerCase();
     const file = new File([blob], name, { type });
-    if (this.kind === 'video' || this.count + 1 >= MAX_FILES) this.close();
+    if (
+      this.kind === 'video' ||
+      this.count + 1 >= MAX_FILES ||
+      (!this.options.continuous && !this.bursting)
+    )
+      this.close();
     this.captured.emit(file);
   }
 
@@ -533,10 +643,28 @@ export class CameraCaptureComponent implements OnDestroy {
       if (attempt !== this.attempt) return;
       if (!blob?.size || blob.size > MEDIA_LIMITS.photo)
         throw new Error('Fotografija je prevelika ili nije spremljena.');
+      if (this.booth) {
+        this.shots.push(blob);
+        if (this.shots.length < 3) {
+          this.takingPhoto = false;
+          this.shoot();
+          return;
+        }
+        blob = await collage(this.shots, this.caption, this.date);
+        this.shots = [];
+        if (attempt !== this.attempt) return;
+      }
       const extension =
         blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
       this.acceptCapture(blob, 'fotografija-' + Date.now() + '.' + extension);
+      if (this.bursting && this.active) {
+        setTimeout(() => {
+          if (this.bursting && attempt === this.attempt) void this.takePhoto();
+        }, 250);
+      }
     } catch {
+      this.lift();
+      this.shots = [];
       if (attempt === this.attempt)
         this.error = 'Fotografija nije spremljena. Pokušajte ponovno ili koristite običnu kameru.';
     } finally {

@@ -1,3 +1,4 @@
+import { options, interaction } from './options.js';
 import { uploadPhoto, AVAILABLE, isAvailable, mediaKind } from './upload.js';
 
 const ALLOWED_ORIGINS = ['http://localhost:5173', 'https://onlineuspomene.netlify.app'];
@@ -123,6 +124,17 @@ export default {
       // -----------------------------------------------------------------
       // PUBLIC / GUEST API — unchanged routes
       // -----------------------------------------------------------------
+      const extra = url.pathname.match(/^\/events\/([^/]+)\/(book|heart|original)(?:\/(\d+))?$/);
+      if (extra)
+        return await interaction(
+          request,
+          env,
+          decodeURIComponent(extra[1]),
+          extra[2],
+          extra[3],
+          jsonResponse,
+          getCorsHeaders
+        );
       const eventMatch = url.pathname.match(/^\/events\/([^/]+)$/);
 
       const uploadMatch = url.pathname.match(/^\/events\/([^/]+)\/upload$/);
@@ -195,7 +207,7 @@ async function getEventPhotos(request, env, slug, includeMedia = false) {
   const event = await env.online_uspomene_db
     .prepare(
       `
-      SELECT id, is_active, (${AVAILABLE}) AS available
+      SELECT id, options_json, is_active, (${AVAILABLE}) AS available
       FROM events
       WHERE slug = ?
       LIMIT 1
@@ -212,6 +224,8 @@ async function getEventPhotos(request, env, slug, includeMedia = false) {
     return jsonResponse(request, { error: 'Događaj nije aktivan ili je galerija istekla.' }, 403);
   }
 
+  const settings = options(JSON.parse(event.options_json));
+  if (!settings.gallery) return jsonResponse(request, { error: 'Galerija je isključena.' }, 403);
   // Photos are visible to guests immediately after upload — no admin
   // approval required. `status` still exists on each row (admin can flag
   // pending/approved/rejected for their own bookkeeping via /admin/photos),
@@ -221,6 +235,8 @@ async function getEventPhotos(request, env, slug, includeMedia = false) {
       `
       SELECT
         id,
+        challenge,
+        ${settings.hearts ? '(SELECT COUNT(*) FROM photo_hearts WHERE photo_id=photos.id)' : '0'} AS hearts,
         r2_key,
         original_name,
         content_type,
@@ -240,6 +256,8 @@ async function getEventPhotos(request, env, slug, includeMedia = false) {
 
   const photos = result.results.map((photo) => ({
     id: photo.id,
+    challenge: photo.challenge,
+    hearts: photo.hearts,
     key: photo.r2_key,
     url: `${env.BUCKET_PUBLIC_URL}/${photo.r2_key}`,
     originalName: photo.original_name,
@@ -268,7 +286,7 @@ async function getEvent(request, env, slug) {
         slug,
         name,
         event_date,
-        is_active, retention_days, storage_limit_bytes, (${AVAILABLE}) AS available
+        options_json,is_active, retention_days, storage_limit_bytes, (${AVAILABLE}) AS available
       FROM events
       WHERE slug = ?
       LIMIT 1
@@ -287,6 +305,7 @@ async function getEvent(request, env, slug) {
     name: event.name,
     eventDate: event.event_date,
     active: isAvailable(event),
+    options: options(JSON.parse(event.options_json)),
     retentionDays: event.retention_days,
     storageLimitBytes: event.storage_limit_bytes,
   });
@@ -403,6 +422,9 @@ async function adminCreateEvent(request, env) {
     return jsonResponse(request, { error: 'Nedostaje naziv događaja.' }, 400);
   }
 
+  const settings = options(body.options);
+  if (!settings)
+    return jsonResponse(request, { error: 'Provjerite postavke događaja i izazove.' }, 400);
   const retention = body.retentionDays ?? 30;
   if (![30, 90].includes(retention) || !validDate(body.eventDate)) {
     return jsonResponse(request, { error: 'Odaberite 30 ili 90 dana te ispravan datum.' }, 400);
@@ -421,14 +443,15 @@ async function adminCreateEvent(request, env) {
 
   const result = await env.online_uspomene_db
     .prepare(
-      `INSERT INTO events (slug, name, event_date, is_active, retention_days) VALUES (?, ?, ?, ?, ?)`
+      `INSERT INTO events (slug, name, event_date, is_active, retention_days,options_json) VALUES (?, ?, ?, ?, ?,?)`
     )
     .bind(
       slug,
       body.name.trim(),
       body.eventDate || null,
       body.isActive === false ? 0 : 1,
-      retention
+      retention,
+      JSON.stringify(settings)
     )
     .run();
 
@@ -449,6 +472,13 @@ async function adminUpdateEvent(request, env, id) {
   const fields = [];
   const values = [];
 
+  if (body?.options !== undefined) {
+    const settings = options(body.options);
+    if (!settings)
+      return jsonResponse(request, { error: 'Provjerite postavke događaja i izazove.' }, 400);
+    fields.push('options_json = ?');
+    values.push(JSON.stringify(settings));
+  }
   if (body.name !== undefined) {
     if (typeof body.name !== 'string' || !body.name.trim() || body.name.length > 200)
       return jsonResponse(request, { error: 'Neispravan naziv.' }, 400);
@@ -798,6 +828,7 @@ function mapEventRow(row) {
     slug: row.slug,
     name: row.name,
     eventDate: row.event_date,
+    options: options(JSON.parse(row.options_json || '{}')),
     isActive: row.is_active === 1,
     totalPhotos: row.total_photos ?? 0,
     pendingPhotos: row.pending_photos ?? 0,
@@ -862,7 +893,7 @@ function getCorsHeaders(request) {
     'Access-Control-Allow-Origin': allowedOrigin,
     'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
     'Access-Control-Allow-Headers':
-      'Content-Type, X-Admin-Key, X-Upload-Id, X-Upload-Batch, X-File-Name, X-Guest-Name, X-Photo-Message',
+      'Content-Type, X-Admin-Key, X-Upload-Id, X-Upload-Batch, X-File-Name, X-Guest-Name, X-Photo-Message, X-Challenge',
     Vary: 'Origin',
   };
 }

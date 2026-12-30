@@ -83,7 +83,7 @@ function matchesFormat(bytes, type) {
 async function currentEvent(db, slug) {
   return db
     .prepare(
-      `SELECT id, is_active, storage_limit_bytes, (${AVAILABLE}) AS available FROM events WHERE slug = ?`
+      `SELECT id, options_json,is_active, storage_limit_bytes, (${AVAILABLE}) AS available FROM events WHERE slug = ?`
     )
     .bind(slug)
     .first();
@@ -157,6 +157,23 @@ export async function uploadPhoto(request, env, slug, jsonResponse, allowMedia =
 
   const type = (request.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
   const kind = mediaKind(type);
+  const settings = JSON.parse(event.options_json);
+  if (
+    (kind === 'photo' && settings.photos === false) ||
+    (kind === 'video' && settings.video === false)
+  )
+    return fail('Organizator je isključio ovu vrstu objave.', 403);
+  let challenge;
+  try {
+    challenge = readText(request, 'X-Challenge', 120);
+  } catch {
+    return fail('Neispravan izazov.', 400);
+  }
+  if (
+    challenge &&
+    (kind !== 'photo' || !settings.tasks || !settings.challenges?.includes(challenge))
+  )
+    return fail('Izazov nije dostupan.', 400);
   const limit = LIMITS[kind];
   if (!TYPES.has(type) || (!allowMedia && kind !== 'photo'))
     return fail(
@@ -221,8 +238,8 @@ export async function uploadPhoto(request, env, slug, jsonResponse, allowMedia =
     reservation = await db
       .prepare(
         `
-      INSERT INTO photos (event_id,r2_key,original_name,content_type,file_size,guest_name,message,status,upload_state,upload_id,upload_batch_id)
-      SELECT e.id,?,?,?,?,?,?,'pending','uploading',?,?
+      INSERT INTO photos (event_id,r2_key,original_name,content_type,file_size,guest_name,message,status,upload_state,upload_id,upload_batch_id,challenge)
+      SELECT e.id,?,?,?,?,?,?,'pending','uploading',?,?,?
       FROM events e
       WHERE e.id = ? AND e.slug = ? AND (${AVAILABLE})
         AND COALESCE((SELECT SUM(p.file_size) FROM photos p WHERE p.event_id=e.id),0) + ? <= e.storage_limit_bytes
@@ -240,6 +257,7 @@ export async function uploadPhoto(request, env, slug, jsonResponse, allowMedia =
         message,
         uploadId,
         batchId,
+        challenge,
         event.id,
         slug,
         size,

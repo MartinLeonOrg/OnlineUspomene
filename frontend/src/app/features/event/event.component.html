@@ -58,6 +58,8 @@
 } @else {
   <div
     class="guest-shell"
+    [style.--accent]="o.color || null"
+    [attr.data-font]="o.font"
     style="
       min-height: 100dvh;
       font-family: var(--sans);
@@ -212,6 +214,14 @@
     >
       @if (view === 'home') {
         <div class="guest-hero" style="text-align: center; padding-top: 60px">
+          @if (o.cover) {
+            <img
+              class="cover"
+              referrerpolicy="no-referrer"
+              [src]="o.cover"
+              alt="Naslovna fotografija događaja"
+            />
+          }
           <div
             class="guest-heading couple-names"
             style="
@@ -251,20 +261,39 @@
               max-width: 390px;
             "
           >
-            Drago nam je što ovaj poseban dan možemo podijeliti s vama. Podijelite svoje fotografije
-            i videozapise s nama!
+            {{ o.welcome || 'Drago nam je što ovaj poseban dan možemo podijeliti s vama.' }}
           </p>
 
           <div style="display: flex; flex-direction: column; gap: 14px; align-items: center">
-            <button (click)="selectUpload('photo')" [ngStyle]="btnStyle('primary')">
-              Dodaj fotografije
-            </button>
-            <button (click)="selectUpload('video')" [ngStyle]="btnStyle('secondary')">
-              Dodaj video
-            </button>
-            <button (click)="setView('gallery')" [ngStyle]="btnStyle('secondary')">
-              Galerija uspomena
-            </button>
+            @if (o.photos) {
+              <button (click)="selectUpload('photo')" [ngStyle]="btnStyle('primary')">
+                Dodaj fotografije
+              </button>
+            }
+            @if (o.video) {
+              <button (click)="selectUpload('video')" [ngStyle]="btnStyle('secondary')">
+                Dodaj video
+              </button>
+            }
+            @if (o.gallery) {
+              <button (click)="setView('gallery')" [ngStyle]="btnStyle('secondary')">
+                Galerija uspomena
+              </button>
+            }
+            @if (o.book) {
+              <button [ngStyle]="btnStyle('secondary')" (click)="setView('book')">
+                Knjiga dojmova
+              </button>
+            }
+            @if (o.tasks && o.photos) {
+              <section class="tasks">
+                <h2>Foto izazovi</h2>
+                <p>Izaberi zadatak i podijeli svoj kadar.</p>
+                @for (t of o.challenges; track t) {
+                  <button (click)="selectUpload('photo', t)">{{ t }} <span>→</span></button>
+                }
+              </section>
+            }
           </div>
 
           <div
@@ -281,6 +310,38 @@
         </div>
       }
 
+      @if (view === 'book' && o.book) {
+        <section class="guest-panel book">
+          <button [ngStyle]="backBtn()" (click)="setView('home')">← Natrag</button>
+          <h2>Knjiga dojmova</h2>
+          <p>
+            Poruka i potpis vidljivi su gostima s poveznicom. Nova poruka zamjenjuje prethodnu iz
+            ovog preglednika.
+          </p>
+          <textarea
+            maxlength="500"
+            rows="4"
+            aria-label="Čestitka"
+            placeholder="Što želiš poručiti domaćinima?"
+            [value]="note"
+            (input)="note = $any($event.target).value"
+          ></textarea>
+          <button
+            [ngStyle]="btnStyle('primary', saving || !note.trim())"
+            [disabled]="saving || !note.trim()"
+            (click)="readBook(true)"
+          >
+            Objavi kao {{ guestName }}
+          </button>
+          <p role="status">{{ feedback }}</p>
+          @for (n of notes; track n.id) {
+            <article>
+              <p>{{ n.message }}</p>
+              <strong>— {{ n.guest }}</strong>
+            </article>
+          }
+        </section>
+      }
       @if (view === 'upload') {
         <div class="guest-panel" style="padding-top: 40px">
           <button
@@ -304,6 +365,9 @@
             </div>
             <div class="guest-heading" style="font-size: 36px; font-style: italic">
               {{ uploadTitle }}
+              @if (challenge) {
+                <p class="challenge">{{ challenge }}</p>
+              }
             </div>
             <div style="width: 40px; height: 1px; background: #76917b; margin: 14px auto"></div>
             <div style="font-size: 14px; color: var(--muted)">
@@ -313,14 +377,19 @@
 
           @if (!done) {
             @if (!recorded) {
-              <app-camera-capture
-                [kind]="uploadKind"
-                [count]="files.length"
-                [lastPhoto]="thumbs.get(files[files.length - 1])"
-                [disabled]="isUploading || editorOpen || photoFull"
-                (activeChange)="cameraActive = $event"
-                (captured)="handleCaptured($event)"
-              />
+              @if (o.camera) {
+                <app-camera-capture
+                  [options]="o"
+                  [caption]="displayNames"
+                  [date]="displayDate"
+                  [kind]="uploadKind"
+                  [count]="files.length"
+                  [lastPhoto]="thumbs.get(files[files.length - 1])"
+                  [disabled]="isUploading || editorOpen || photoFull"
+                  (activeChange)="cameraActive = $event"
+                  (captured)="handleCaptured($event)"
+                />
+              }
               <p class="quality-hint">
                 @if (uploadKind === 'video') {
                   Za najbolju kvalitetu snimite video u aplikaciji Kamera na mobitelu. Na iPhoneu
@@ -724,12 +793,18 @@
                   margin: 0 auto 32px;
                 "
               >
-                Vaše uspomene uspješno su dodane u galeriju.
+                {{
+                  o.gallery
+                    ? 'Vaše uspomene uspješno su dodane u galeriju.'
+                    : 'Vaše uspomene poslane su domaćinima.'
+                }}
               </p>
               <div style="display: flex; flex-direction: column; gap: 12px; align-items: center">
-                <button (click)="setView('gallery')" [ngStyle]="btnStyle('primary')">
-                  Otvori galeriju
-                </button>
+                @if (o.gallery) {
+                  <button (click)="setView('gallery')" [ngStyle]="btnStyle('primary')">
+                    Otvori galeriju
+                  </button>
+                }
                 <button (click)="resetUpload()" [ngStyle]="btnStyle('secondary')">Dodaj još</button>
               </div>
             </div>
@@ -761,6 +836,51 @@
             </div>
           </div>
 
+          <div class="extras">
+            @if (o.filter) {
+              <select
+                aria-label="Gost"
+                [value]="guestFilter"
+                (change)="guestFilter = $any($event.target).value"
+              >
+                <option value="">Svi gosti</option>
+                @for (g of guests; track g) {
+                  <option [value]="g">{{ g }}</option>
+                }
+              </select>
+            }
+            @if (o.tasks && o.photos) {
+              <select
+                aria-label="Izazov"
+                [value]="challengeFilter"
+                (change)="challengeFilter = $any($event.target).value"
+              >
+                <option value="">Svi izazovi</option>
+                @for (t of o.challenges; track t) {
+                  <option [value]="t">{{ t }}</option>
+                }
+              </select>
+            }
+            @if (o.slideshow && groups.length) {
+              <button (click)="startShow(viewer)">▶ Pokreni projekciju</button>
+            }
+            @if (o.zip) {
+              @for (group of groups; track $index) {
+                <button [disabled]="zipProgress > 0" (click)="download(group)">
+                  ZIP · {{ group.length }} fotografija
+                  @if (groups.length > 1) {
+                    · dio {{ $index + 1 }}
+                  }
+                </button>
+              }
+            }
+          </div>
+          @if (zipProgress) {
+            <p role="status">Pripremam fotografiju {{ zipProgress }}…</p>
+          }
+          @if (feedback) {
+            <p role="alert">{{ feedback }}</p>
+          }
           <div class="media-filters" aria-label="Filtriraj galeriju">
             @for (filter of filters; track filter.kind) {
               <button
@@ -851,7 +971,13 @@
             </button>
           </div>
         </div>
-        <dialog #viewer class="viewer" aria-label="Pregled uspomene" (close)="lightbox = null">
+        <dialog
+          #viewer
+          class="viewer"
+          aria-label="Pregled uspomene"
+          (close)="stopShow()"
+          [class.showing]="playing"
+        >
           @if (lightbox) {
             <header>
               <span class="counter" aria-live="polite"
@@ -887,6 +1013,23 @@
               }
             </footer>
             <div class="note">
+              @if (o.hearts && mediaKind(lightbox) === 'photo') {
+                <button
+                  class="heart"
+                  [disabled]="saving"
+                  [attr.aria-pressed]="liked.has(lightbox.id)"
+                  (click)="heart(lightbox)"
+                >
+                  {{ liked.has(lightbox.id) ? '♥' : '♡' }} {{ lightbox.hearts || 0 }}
+                </button>
+              }
+              @if (feedback) {
+                <span>{{ feedback }}</span>
+              }
+              @if (o.tasks && lightbox.challenge) {
+                <strong>{{ lightbox.challenge }}</strong>
+              }
+
               @if (lightbox.message) {
                 <p>{{ lightbox.message }}</p>
               }

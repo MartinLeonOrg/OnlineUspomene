@@ -55,6 +55,10 @@
   }
   <div
     class="frame"
+    [style.touch-action]="options.gestures ? 'none' : null"
+    (touchstart)="touchStart($event)"
+    (touchmove)="touchMove($event)"
+    (touchend)="focus($event)"
     [class.fill]="fill && !ratio"
     [class.crop]="ratio > 0"
     [style.--ratio]="frameRatio"
@@ -102,6 +106,19 @@
       <div class="quick" [attr.inert]="reviewing ? '' : null">
         @if (kind === 'video' && videoHeight === 2160 && !actual4k) {
           <span class="fallback">4K nije dostupan · {{ resolution }}</span>
+        }
+        @if (kind === 'photo' && options.booth) {
+          <button
+            class="booth"
+            [disabled]="busy"
+            [attr.aria-pressed]="booth"
+            (click)="booth = !booth"
+          >
+            {{ booth ? 'Fotokabina · ' + (shots.length + 1) + '/3' : 'Fotokabina' }}
+          </button>
+        }
+        @if (kind === 'photo' && options.burst && !booth) {
+          <small>Drži okidač za seriju</small>
         }
         <div class="tools">
           <button
@@ -331,7 +348,12 @@
           class="shutter"
           [class.movie]="kind === 'video'"
           [disabled]="disabled || !ready || busy"
-          (click)="shoot()"
+          (pointerdown)="press($event)"
+          (pointerup)="lift()"
+          (pointercancel)="lift()"
+          (lostpointercapture)="lift()"
+          (contextmenu)="$event.preventDefault()"
+          (click)="trigger($event)"
           [attr.aria-label]="kind === 'photo' ? 'Snimi fotografiju' : 'Započni snimanje videa'"
         ></button>
       }

@@ -19,6 +19,7 @@ png=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42m
 events=[dict(id=1,slug='test-event',name='Ana & Marko',eventDate='2027-02-28',isActive=True,totalPhotos=1,pendingPhotos=1,guestCount=0,createdAt='2026-12-27')]
 photos=[dict(id=1,key='events/1/photos/test.png',url='https://mock-r2.test/photo.png',guestName='Test gost',message='Pozdrav',status='pending',uploaded='2026-12-27',eventId=1,eventName='Ana & Marko',eventSlug='test-event')]
 guests=[]
+notes=[]
 presigns=0
 uploads=0
 fail_first=True
@@ -31,11 +32,21 @@ def api(route):
     if m=='OPTIONS':return fulfill(route,{})
     if p.startswith('/admin/') and route.request.headers.get('x-admin-key')!='test-key':
         return fulfill(route,{'error':'Neautoriziran pristup.'},401)
+    if p=='/events/new-test':
+        return fulfill(route,dict(events[1],active=True))
+    if p=='/events/new-test/book':
+        if m=='POST':
+            data=route.request.post_data_json
+            notes.append(dict(id=1,guest=data['guest'],message=data['message']))
+            return fulfill(route,{'ok':True})
+        return fulfill(route,notes)
+    if p.startswith('/events/new-test/heart/'):return fulfill(route,dict(hearts=1))
+    if p.startswith('/events/new-test/original/'):return fulfill(route,png,content_type='application/octet-stream')
     if p=='/admin/dashboard':
         return fulfill(route,{'stats':dict(totalEvents=len(events),activeEvents=sum(x['isActive'] for x in events),totalPhotos=len(photos),pendingPhotos=len(photos),approvedPhotos=0,rejectedPhotos=0,storage=dict(usedGB=0.1,totalGB=100)),'recentPhotos':[dict(id=x['id'],guest=x['guestName'],event=x['eventName'],eventSlug=x['eventSlug'],status=x['status'],time=x['uploaded'],url=x['url']) for x in photos]})
     if p=='/admin/events':
         if m=='GET':return fulfill(route,events)
-        data=route.request.post_data_json;events.append(dict(id=2,slug='new-test',name=data['name'],eventDate=data.get('eventDate'),isActive=True,totalPhotos=0,pendingPhotos=0,guestCount=0,createdAt='2026-12-27'))
+        data=route.request.post_data_json;events.append(dict(options=data.get('options'),id=2,slug='new-test',name=data['name'],eventDate=data.get('eventDate'),isActive=True,totalPhotos=0,pendingPhotos=0,guestCount=0,createdAt='2026-12-27'))
         return fulfill(route,events[-1],201)
     if p=='/admin/events/1/deactivate':
         events[0]['isActive']=False;return fulfill(route,{'id':1,'isActive':False})
@@ -318,8 +329,17 @@ with sync_playwright() as p:
     print('admin dashboard passed',flush=True)
     page.get_by_role('button',name='Novi događaj').click()
     page.get_by_label('Naziv',exact=True).fill('Novi događaj')
+    page.get_by_label('Dodavanje videa').uncheck()
+    page.get_by_label('Foto izazovi',exact=True).check()
+    expect(page.get_by_role('button',name='Spremi',exact=True)).to_be_disabled()
+    page.get_by_role('button',name='+ Fotografiraj mladence').click()
+    page.get_by_label('Vlastiti izazov').fill('Prvi ples')
+    page.get_by_role('button',name='Dodaj izazov').click()
+    for feature in ['Knjiga dojmova','Fotokabina s tri fotografije','Reakcije srcem','Filtriranje po gostu','Preuzimanje fotografija u ZIP-u','Projekcija fotografija uživo']:
+        page.get_by_label(feature,exact=True).check()
     page.get_by_role('button',name='Spremi',exact=True).click()
     expect(page.get_by_text('Novi događaj',exact=True).last).to_be_visible()
+    assert events[1]['options']['challenges']==['Fotografiraj mladence','Prvi ples']
     print('create passed',flush=True)
     page.locator('.sidebar-item').filter(has_text='Događaji').click()
     page.get_by_role('row').filter(has_text='Ana & Marko').get_by_role('button',name='Uredi').click()
@@ -350,6 +370,43 @@ with sync_playwright() as p:
     page.get_by_role('button',name='Odjava').click()
     expect(page.get_by_label('Admin ključ')).to_be_visible()
     assert not errors,errors
+    page.goto(base+'/e/new-test')
+    page.get_by_placeholder('Vaše ime ili nadimak').fill('Nina')
+    page.get_by_role('button',name='Nastavi').click()
+    expect(page.get_by_role('button',name='Dodaj video')).to_have_count(0)
+    page.get_by_role('button',name='Knjiga dojmova').click()
+    page.get_by_label('Čestitka').fill('Sretno!')
+    page.get_by_role('button',name='Objavi kao Nina').click()
+    expect(page.locator('.book article')).to_contain_text('Sretno!')
+    page.get_by_role('button',name='← Natrag').click()
+    page.get_by_role('button',name='Prvi ples').click()
+    expect(page.locator('.challenge')).to_contain_text('Prvi ples')
+    page.get_by_role('button',name='Fotografiraj kamerom').click()
+    page.get_by_role('button',name='Fotokabina',exact=True).click()
+    page.get_by_role('button',name='Snimi fotografiju',exact=True).click()
+    expect(page.locator('.counter')).to_have_text('1 / 30',timeout=45000)
+    page.get_by_role('button',name='Gotovo',exact=True).click()
+    page.wait_for_function("document.querySelector('.upload-preview img')?.naturalWidth===1080")
+    with page.expect_request(lambda r:r.method=='POST' and r.url.endswith('/upload')) as task:
+        page.get_by_role('button',name='Pošalji fotografije').click()
+    assert task.value.headers['x-challenge']=='Prvi%20ples'
+    page.get_by_role('button',name='Otvori galeriju').click()
+    page.get_by_label('Gost',exact=True).select_option('Test gost')
+    page.get_by_role('button',name='Fotografije',exact=True).click()
+    page.locator('.guest-photo').first.click()
+    page.locator('.heart').click()
+    expect(page.locator('.heart')).to_contain_text('♥ 1')
+    page.keyboard.press('Escape')
+    page.get_by_role('button',name='Pokreni projekciju').click()
+    expect(page.locator('dialog.showing')).to_be_visible()
+    page.keyboard.press('Escape')
+    with page.expect_download() as downloaded:
+        page.get_by_role('button',name='ZIP ·').first.click()
+    from zipfile import ZipFile
+    with ZipFile(downloaded.value.path()) as archive:
+        assert archive.read(archive.namelist()[0])==png
+    assert not errors,errors
+    print('PASS: custom challenges, booth, book, hearts, guest filter, slideshow and ZIP')
     print('PASS: home, demo, guest event, gallery/lightbox, partial upload retry, inactive/missing event, admin auth, create/edit, QR, rotate link, photos, guests, logout.')
     browser.close()
 server.shutdown()

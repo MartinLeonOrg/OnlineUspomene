@@ -1,3 +1,4 @@
+import { eventOptions } from '../../core/event-options';
 import { VideoEditorComponent } from './video-editor.component';
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { NgStyle } from '@angular/common';
@@ -16,7 +17,7 @@ import {
 import { environment } from '../../../environments/environment';
 import { CameraCaptureComponent, CaptureKind } from './camera-capture.component';
 
-type GuestView = 'home' | 'upload' | 'gallery';
+type GuestView = 'book' | 'home' | 'upload' | 'gallery';
 const PALETTE = {
   pearl: 'var(--bg)',
   green: 'var(--accent-dark)',
@@ -64,12 +65,138 @@ export class EventComponent implements OnInit, OnDestroy {
       ? 'JPG, PNG, WEBP, HEIC · 25 MB po fotografiji'
       : 'MP4, MOV, M4V, WebM · 90 MB po videu · MKV uz pretvorbu';
   }
-  get filteredPhotos() {
-    return this.galleryFilter === 'all'
-      ? this.photos
-      : this.photos.filter((item) => mediaKind(item) === this.galleryFilter);
+  o = eventOptions();
+  challenge = '';
+  guestFilter = '';
+  challengeFilter = '';
+  notes: { id: number; guest: string; message: string }[] = [];
+  note = '';
+  feedback = '';
+  saving = false;
+  zipProgress = 0;
+  private visitor = '';
+  private interval?: ReturnType<typeof setInterval>;
+  private slideshowTimer?: ReturnType<typeof setInterval>;
+  playing = false;
+  private viewer?: HTMLDialogElement;
+  liked = new Set<number>();
+  private key = '';
+
+  get guests() {
+    return [...new Set(this.photos.map((p) => p.guestName || 'Gost'))].sort();
   }
-  selectUpload(kind: CaptureKind) {
+  get filteredPhotos() {
+    return this.photos.filter(
+      (p) =>
+        (this.playing
+          ? mediaKind(p) === 'photo'
+          : this.galleryFilter === 'all' || mediaKind(p) === this.galleryFilter) &&
+        (!this.guestFilter || (p.guestName || 'Gost') === this.guestFilter) &&
+        (!this.challengeFilter || p.challenge === this.challengeFilter)
+    );
+  }
+  get groups() {
+    const groups: Photo[][] = [];
+    let size = 0;
+    for (const photo of this.filteredPhotos) {
+      if (mediaKind(photo) !== 'photo') continue;
+      const bytes = photo.fileSize || 25 * 1024 ** 2;
+      if (!groups.length || size + bytes > 150 * 1024 ** 2) {
+        groups.push([]);
+        size = 0;
+      }
+      groups[groups.length - 1].push(photo);
+      size += bytes;
+    }
+    return groups;
+  }
+  async download(group: Photo[]) {
+    if (this.zipProgress || !this.o.zip) return;
+    this.zipProgress = 1;
+    this.feedback = '';
+    try {
+      const { album } = await import('./album');
+      await album(this.eventSlug, group, (n) => (this.zipProgress = n));
+    } catch {
+      this.feedback = 'Preuzimanje nije uspjelo. Pokušajte ponovno.';
+    } finally {
+      this.zipProgress = 0;
+    }
+  }
+  private identity() {
+    this.key = 'remoment-' + this.eventSlug;
+    this.visitor = crypto.randomUUID();
+    this.liked.clear();
+    try {
+      this.visitor = localStorage.getItem(this.key) || this.visitor;
+      localStorage.setItem(this.key, this.visitor);
+      this.liked = new Set(JSON.parse(localStorage.getItem(this.key + '-hearts') || '[]'));
+    } catch {
+      /* memory only */
+    }
+  }
+  async heart(item: Photo) {
+    if (this.saving) return;
+    this.saving = true;
+    this.feedback = '';
+    const gen = this.generation;
+    try {
+      const liked = !this.liked.has(item.id);
+      const result = await this.api.react(this.eventSlug, item.id, liked, this.visitor);
+      if (gen !== this.generation) return;
+      item.hearts = result.hearts;
+      if (liked) this.liked.add(item.id);
+      else this.liked.delete(item.id);
+      try {
+        localStorage.setItem(this.key + '-hearts', JSON.stringify([...this.liked]));
+      } catch {
+        /* memory only */
+      }
+    } catch {
+      this.feedback = 'Reakcija nije spremljena.';
+    } finally {
+      this.saving = false;
+    }
+  }
+  async readBook(save = false) {
+    if (this.saving) return;
+    this.saving = true;
+    this.feedback = '';
+    const gen = this.generation;
+    try {
+      if (save) await this.api.sign(this.eventSlug, this.guestName, this.note.trim(), this.visitor);
+      if (gen !== this.generation) return;
+      const rows = await this.api.book(this.eventSlug);
+      if (gen !== this.generation) return;
+      this.notes = rows;
+      if (save) {
+        this.note = '';
+        this.feedback = 'Hvala na čestitki!';
+      }
+    } catch {
+      this.feedback = 'Knjiga dojmova trenutačno nije dostupna.';
+    } finally {
+      this.saving = false;
+    }
+  }
+  startShow(dialog: HTMLDialogElement) {
+    this.playing = true;
+    if (!this.filteredPhotos.length) {
+      this.playing = false;
+      return;
+    }
+    this.openViewer(this.filteredPhotos[0], dialog);
+    this.slideshowTimer = setInterval(() => this.move(1), 6000);
+  }
+  stopShow() {
+    clearInterval(this.slideshowTimer);
+    this.playing = false;
+    this.lightbox = null;
+    this.viewer = undefined;
+  }
+  selectUpload(kind: CaptureKind, task = '') {
+    if (!(kind === 'photo' ? this.o.photos : this.o.video)) return;
+    this.challenge = task;
     if (this.isUploading) return;
     this.resetUpload();
     this.uploadKind = kind;
@@ -208,6 +335,8 @@ export class EventComponent implements OnInit, OnDestroy {
     });
   }
   ngOnDestroy() {
+    clearInterval(this.interval);
+    this.stopShow();
     this.clearPreview();
     this.clearPhotos();
     this.subscription?.unsubscribe();
@@ -221,6 +350,15 @@ export class EventComponent implements OnInit, OnDestroy {
     this.galleryFilter = 'all';
     const gen = ++this.generation;
     this.eventSlug = slug;
+    clearInterval(this.interval);
+    this.stopShow();
+    this.identity();
+    this.notes = [];
+    this.note = '';
+    this.feedback = '';
+    this.guestFilter = '';
+    this.challengeFilter = '';
+    this.challenge = '';
     this.view = 'home';
     this.clearPhotos();
     this.files = [];
@@ -265,6 +403,17 @@ export class EventComponent implements OnInit, OnDestroy {
       this.displayNames = demo ? environment.demoNames : event.name;
       this.displayDate = demo ? environment.demoDate : event.eventDate || '';
       this.eventIsActive = event.active;
+      this.o = eventOptions(event.options);
+      if (this.o.gallery && (this.o.refresh || this.o.slideshow))
+        this.interval = setInterval(() => {
+          if (
+            this.view === 'gallery' &&
+            !document.hidden &&
+            !this.loadingGallery &&
+            (this.o.refresh || this.playing)
+          )
+            void this.loadPhotos(true);
+        }, 30000);
     } catch {
       if (gen === this.generation)
         this.eventError = 'Ova stranica ne postoji ili više nije dostupna.';
@@ -310,6 +459,7 @@ export class EventComponent implements OnInit, OnDestroy {
     return this.filteredPhotos.findIndex((item) => item.id === this.lightbox?.id);
   }
   openViewer(photo: Photo, dialog: HTMLDialogElement) {
+    this.viewer = dialog;
     this.lightbox = photo;
     this.swipe = undefined;
     dialog.showModal();
@@ -352,13 +502,16 @@ export class EventComponent implements OnInit, OnDestroy {
       this.clearPreview();
       this.cameraActive = false;
     }
+    this.feedback = '';
     this.view = view;
+    if (view === 'book') void this.readBook();
     if (view === 'gallery') void this.loadPhotos();
   }
 
-  async loadPhotos() {
+  async loadPhotos(quiet = false) {
+    if (!this.o.gallery) return;
     const gen = this.generation;
-    this.loadingGallery = true;
+    this.loadingGallery = !quiet;
     this.galleryError = '';
     try {
       const photos = await this.api.getPhotos(this.eventSlug);
@@ -372,10 +525,18 @@ export class EventComponent implements OnInit, OnDestroy {
                   b.id - a.id
               )
           : [];
+      if (gen === this.generation && this.lightbox) {
+        const current = this.filteredPhotos.find((p) => p.id === this.lightbox?.id);
+        if (current) this.lightbox = current;
+        else this.viewer?.close();
+      }
     } catch (error) {
-      if (gen === this.generation)
+      if (gen === this.generation) {
+        this.viewer?.close();
+        this.photos = [];
         this.galleryError =
           error instanceof Error ? error.message : 'Galeriju nije moguće učitati.';
+      }
     } finally {
       if (gen === this.generation) this.loadingGallery = false;
     }
@@ -505,7 +666,8 @@ export class EventComponent implements OnInit, OnDestroy {
             (value) => {
               if (gen === this.generation) this.progress = { ...this.progress, [i]: value };
             },
-            kind
+            kind,
+            this.challenge
           );
         } catch (error) {
           console.error('Upload error:', error);

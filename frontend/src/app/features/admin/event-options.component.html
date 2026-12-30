@@ -1,0 +1,96 @@
+@for (g of groups; track g.name) {
+  @if (g === groups[0] || visible(g.keys[0])) {
+    <section>
+      <h3>{{ g.name }}</h3>
+      @for (k of g.keys; track k) {
+        @if (visible(k)) {
+          <label class="switch"
+            >{{ choices[k] }}<input type="checkbox" [checked]="o[k]" (change)="o[k] = !o[k]"
+          /></label>
+        }
+      }
+      @if (g === groups[0] && !o.photos && !o.gallery && !o.video && !o.book) {
+        <p role="alert">Uključite barem jednu funkciju za goste.</p>
+      }
+      @if (g === groups[1] && o.photos && o.tasks) {
+        <div class="taskbox">
+          <strong>Odabrani izazovi · {{ o.challenges.length }}/15</strong>
+          @for (t of o.challenges; track t) {
+            <button
+              class="picked"
+              type="button"
+              (click)="toggle(t)"
+              [attr.aria-label]="'Ukloni izazov ' + t"
+            >
+              {{ t }} ×
+            </button>
+          }
+          @if (!o.challenges.length) {
+            <p>Odaberite prijedlog ili napišite svoj izazov.</p>
+          }
+          @for (t of suggestions; track t) {
+            @if (!o.challenges.includes(t)) {
+              <button type="button" [disabled]="o.challenges.length >= 15" (click)="toggle(t)">
+                + {{ t }}
+              </button>
+            }
+          }
+          <label
+            >Vlastiti izazov<input
+              maxlength="120"
+              [value]="draft"
+              (input)="draft = $any($event.target).value"
+              (keydown.enter)="$event.preventDefault(); add()"
+              placeholder="Npr. Zagrli baku i napravi selfie"
+          /></label>
+          <button
+            type="button"
+            (click)="add()"
+            [disabled]="!draft.trim() || o.challenges.length >= 15"
+          >
+            Dodaj izazov
+          </button>
+          @if (draft.trim()) {
+            <p>Dodajte izazov ili obrišite tekst prije spremanja.</p>
+          }
+        </div>
+      }
+    </section>
+  }
+}
+<details>
+  <summary>Izgled i pozdravna poruka</summary>
+  <label
+    >Naslovna fotografija · javni HTTPS link<input
+      type="url"
+      pattern="https://.+"
+      maxlength="1024"
+      [value]="o.cover"
+      (input)="o.cover = $any($event.target).value"
+  /></label>
+  <label
+    >Pozdravna poruka<textarea
+      rows="3"
+      maxlength="320"
+      [value]="o.welcome"
+      (input)="o.welcome = $any($event.target).value"
+    ></textarea>
+  </label>
+  <label
+    >Boja gumba<select [value]="o.color" (change)="o.color = $any($event.target).value">
+      <option value="">Izvorna</option>
+      <option value="#365744">Maslina</option>
+      <option value="#883f55">Bordo</option>
+      <option value="#324864">Ponoćno plava</option>
+      <option value="#815137">Terakota</option>
+    </select></label
+  >
+  <label
+    >Tipografija naslova<select [value]="o.font" (change)="o.font = $any($event.target).value">
+      <option value="">Izvorna</option>
+      <option value="classic">Klasična</option>
+      <option value="modern">Moderna</option>
+      <option value="romantic">Romantična</option>
+    </select></label
+  >
+</details>

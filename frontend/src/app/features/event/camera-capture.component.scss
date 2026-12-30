@@ -394,3 +394,16 @@ progress {
   background: #ffffff24;
   color: white;
 }
+.dock .shutter {
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.quick .booth {
+  background: #15251fc9;
+  padding: 5px 16px;
+}
+.quick .booth[aria-pressed='true'] {
+  background: #ffdf8a;
+  color: #14251e;
+}

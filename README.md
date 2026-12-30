@@ -182,3 +182,27 @@ Testirane su sintetičke datoteke (crni video i tihe audio snimke) u `backend/te
 - Gumb Fotografiraj još i odabir iz galerije dodaju fotografije u isti privremeni popis do 30 datoteka. Gost ih šalje zajedno. Osvježavanje stranice može ukloniti neposlane fotografije.
 - Brze kontrole prikazuju zum koji nudi trenutačna kamera. Gumb 0,5× dostupan je samo ako kamera prijavi tu vrijednost. Bez hardverske kontrole koriste se digitalni izrezi 2× i 4×. Za video tada odaberi zum prije snimanja. Svjetlo koristi kontinuiranu LED rasvjetu ako je preglednik podržava.
 - Odabir 4K traži 3840 × 2160, 30 fps i 24 Mb/s. Pregled pokazuje stvarnu rezoluciju ulaznog signala. Na sporijim uređajima koristi 1080p. Pri ciljanih 24 Mb/s očekuj oko 30 sekundi do sigurnosne granice od 86 MiB. Za slanje vrijedi granica od 90 MiB.
+
+## Opcije po događaju
+
+Administrator bira funkcije u obrascima za dodavanje i uređivanje. Postojeći događaji zadržavaju dodavanje fotografija i videa, kameru, uzastopno fotografiranje i galeriju. Ostale opcije uključuju se zasebno. Nakon promjene gosti trebaju osvježiti otvorenu stranicu.
+
+### Objavljivanje na postojećoj bazi s migracijom 0002
+
+Prvo pokreni `npm --prefix frontend ci` i `npm run check`. Iz direktorija backend izvrši novu migraciju **samo jednom**. Ako je baza ručno postavljena kao u ranijim koracima, nemoj ponavljati stare SQL migracije.
+
+```bash
+npx wrangler d1 execute online-uspomene-db --remote --file=migrations/0003_event_options.sql
+npx wrangler deploy --dry-run --keep-vars
+npx wrangler deploy --keep-vars
+```
+
+Na bazi koja već koristi Wranglerov registar migracija primijeni 0003 kroz taj registar umjesto ručnog izvršavanja iste datoteke. Tek nakon uspješne objave Workera objavi Angular.
+
+### Ponašanje za goste
+
+- Izazov se odabire prije dodavanja fotografija. Svaka fotografija iz te grupe zadržava naziv izazova koji je vrijedio u trenutku slanja. Promjena naziva izazova ne preimenuje stare objave.
+- Knjiga dojmova prikazuje do 300 zadnjih zapisa. Potpis i poruka vidljivi su posjetiteljima koji imaju poveznicu. Jedan zapis po pregledniku i događaju može se zamijeniti. Reakcije koriste isti lokalni identifikator. Brisanje lokalne pohrane ili drugi uređaj stvaraju novi identitet.
+- Za naslovnicu koristi javno dostupan HTTPS URL fotografije koju smiješ dijeliti. Preglednik gosta učitava je s odabranog poslužitelja.
+- Projekcija izmjenjuje fotografije svakih šest sekundi i provjerava nove objave svakih 30 sekundi. Uključuje i neodbijene fotografije sa statusom pending. ZIP sadrži fotografije prema trenutnim filtrima. Veći albumi dostupni su u dijelovima do približno 150 MiB izvornih fotografija.
+- Isključivanje galerije ograničava API galerije i preuzimanje kroz aplikaciju. Već poznate javne R2 adrese ostaju dostupne. Kontrole fizičke kamere ovise o uređaju i pregledniku.

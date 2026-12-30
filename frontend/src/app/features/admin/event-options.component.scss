@@ -1,0 +1,88 @@
+:host {
+  display: grid;
+  gap: 12px;
+  text-align: left;
+}
+section,
+details {
+  padding: 14px 16px;
+  border: 1px solid #dfe6dc;
+  border-radius: 16px;
+  background: #f7f9f4;
+}
+h3,
+summary {
+  font: 600 15px var(--sans);
+  color: #284939;
+  margin: 0 0 6px;
+}
+summary,
+button,
+input[type='checkbox'] {
+  cursor: pointer;
+}
+:host label.switch {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 500;
+  min-height: 42px;
+}
+:host .switch input {
+  appearance: none;
+  flex: none;
+  width: 40px;
+  height: 24px;
+  padding: 2px;
+  border-radius: 24px;
+  background: #c1cbc4;
+  border: 0;
+}
+.switch input:before {
+  content: '';
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: white;
+}
+:host .switch input:checked {
+  background: #386149;
+}
+.switch input:checked:before {
+  transform: translateX(16px);
+}
+.taskbox {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+strong {
+  display: block;
+  margin: 10px 0;
+}
+button {
+  color: #31543f;
+  background: white;
+  border-radius: 14px;
+  border: 1px solid #c8d6ca;
+  margin: 3px;
+  padding: 8px 10px;
+  text-align: left;
+}
+.picked {
+  background: #325840;
+  color: white;
+}
+details label,
+.taskbox label {
+  margin: 12px 0 6px;
+}
+textarea {
+  resize: vertical;
+  border-radius: 10px;
+  border: 1px solid #c8d6ca;
+  padding: 10px;
+  font: 14px var(--sans);
+}

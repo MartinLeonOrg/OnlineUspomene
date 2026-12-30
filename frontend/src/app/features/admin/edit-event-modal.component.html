@@ -15,7 +15,7 @@
     <div class="modal-heading">
       <span>UREDI DOGAĐAJ</span>
       <h2>Postavke događaja</h2>
-      <p>Promijenite naziv ili datum događaja.</p>
+      <p>Prilagodite izgled i odaberite što je dostupno gostima.</p>
     </div>
 
     <form class="new-event-form edit-event-form" (submit)="submit($event)">
@@ -47,6 +47,7 @@
         GB.</small
       >
 
+      <app-event-options #settings [o]="options" />
       <div class="edit-event-link">
         <div class="edit-event-link-header">
           <span>Link događaja</span>
@@ -61,7 +62,11 @@
           Odustani
         </button>
 
-        <button class="edit-save-button" type="submit" [disabled]="!name.trim() || saving">
+        <button
+          class="edit-save-button"
+          type="submit"
+          [disabled]="settings.invalid || !name.trim() || saving"
+        >
           {{ saving ? 'Spremanje...' : 'Spremi promjene' }}
         </button>
       </div>

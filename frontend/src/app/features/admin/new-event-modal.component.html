@@ -34,8 +34,13 @@
       <small>
         Sigurnosni link se generira automatski nakon spremanja — nije ga moguće ručno postaviti.
       </small>
+      <app-event-options #settings [o]="options" />
       <div class="modal-actions">
-        <button class="primary" type="submit" [disabled]="saving || !name.trim()">
+        <button
+          class="primary"
+          type="submit"
+          [disabled]="settings.invalid || saving || !name.trim()"
+        >
           {{ saving ? 'Spremanje...' : 'Spremi' }}
         </button>
       </div>

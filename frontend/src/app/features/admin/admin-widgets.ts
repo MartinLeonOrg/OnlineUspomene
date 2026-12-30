@@ -1,3 +1,5 @@
+import { eventOptions } from '../../core/event-options';
+import { EventOptionsComponent } from './event-options.component';
 import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
 import QRCode from 'qrcode';
 import {
@@ -125,6 +127,7 @@ export class PhotoFoldersComponent implements OnChanges {
 
 @Component({
   selector: 'app-new-event-modal',
+  imports: [EventOptionsComponent],
   standalone: true,
   templateUrl: './new-event-modal.component.html',
   styles: [hostStyle],
@@ -135,6 +138,7 @@ export class NewEventModalComponent {
   @Output() create = new EventEmitter<EventPayload>();
   name = '';
   eventDate = '';
+  options = eventOptions();
   retentionDays = 30;
   submit(e: Event) {
     e.preventDefault();
@@ -143,6 +147,7 @@ export class NewEventModalComponent {
       name: this.name.trim(),
       eventDate: this.eventDate || undefined,
       retentionDays: this.retentionDays,
+      options: this.options,
     });
   }
   onClose() {
@@ -152,6 +157,7 @@ export class NewEventModalComponent {
 
 @Component({
   selector: 'app-edit-event-modal',
+  imports: [EventOptionsComponent],
   standalone: true,
   templateUrl: './edit-event-modal.component.html',
   styles: [hostStyle],
@@ -163,12 +169,14 @@ export class EditEventModalComponent implements OnChanges {
   @Output() save = new EventEmitter<{ id: number; payload: EventPayload }>();
   name = '';
   eventDate = '';
+  options = eventOptions();
   retentionDays = 0;
   guestEventUrl = guestEventUrl;
   ngOnChanges(changes: SimpleChanges) {
     if (changes['event']) {
       this.name = this.event.name || '';
       this.eventDate = this.event.eventDate || '';
+      this.options = eventOptions(this.event.options);
       this.retentionDays = this.event.retentionDays ?? 0;
     }
   }
@@ -181,6 +189,7 @@ export class EditEventModalComponent implements OnChanges {
         name: this.name.trim(),
         eventDate: this.eventDate || null,
         retentionDays: this.retentionDays,
+        options: this.options,
       },
     });
   }

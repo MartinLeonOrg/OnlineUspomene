@@ -1,6 +1,8 @@
+import type { EventOptions } from './event-options';
 export type MediaKind = 'photo' | 'video' | 'audio';
 
 export interface PublicEvent {
+  options?: EventOptions;
   id: number;
   slug: string;
   name: string;
@@ -11,6 +13,7 @@ export interface PublicEvent {
 }
 
 export interface EventSummary {
+  options?: EventOptions;
   id: number;
   slug: string;
   name: string;
@@ -25,6 +28,8 @@ export interface EventSummary {
 }
 
 export interface Photo {
+  challenge?: string;
+  hearts?: number;
   id: number;
   key: string;
   url: string;
@@ -79,6 +84,7 @@ export interface Dashboard {
   recentPhotos: RecentPhoto[];
 }
 export interface EventPayload {
+  options?: EventOptions;
   name: string;
   eventDate?: string | null;
   retentionDays?: number;

@@ -114,7 +114,8 @@ export class UploadService {
     uploadId: string,
     batchId: string,
     progress: (value: number) => void,
-    kind: MediaKind = 'photo'
+    kind: MediaKind = 'photo',
+    challenge = ''
   ): Promise<void> {
     const file = await this.normalize(original, kind);
     if (!file.size || file.size > MEDIA_LIMITS[kind])
@@ -156,6 +157,7 @@ export class UploadService {
       xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name));
       xhr.setRequestHeader('X-Guest-Name', encodeURIComponent(guestName));
       xhr.setRequestHeader('X-Photo-Message', encodeURIComponent(message.trim()));
+      if (challenge) xhr.setRequestHeader('X-Challenge', encodeURIComponent(challenge));
       xhr.send(file);
     });
   }
