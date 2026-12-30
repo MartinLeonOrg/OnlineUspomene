@@ -1,0 +1,158 @@
+<header>
+  <a href="/">✦ ReMoment</a>
+  @if (token) {
+    <button [disabled]="busy" (click)="logout()">Odjava</button>
+  } @else {
+    <a href="/demo">Pogledaj demo ↗</a>
+  }
+</header>
+<main>
+  @if (!token) {
+    <div class="intro">
+      <div class="portrait">
+        <small>ReMoment / Za mladence</small>
+        <h1>
+          Vaš dan,<br />
+          vaše uspomene.
+        </h1>
+      </div>
+      <section>
+        @if (!challenge) {
+          <small>Prijava i registracija</small>
+          <h2>Dobro došli</h2>
+          <p>
+            Upišite e-mail za pristup svom događaju. Ako ste prvi put ovdje, potvrdom koda otvarate
+            račun.
+          </p>
+          <form ngNativeValidate (ngSubmit)="send()">
+            <label
+              >E-mail adresa<input
+                type="email"
+                name="email"
+                required
+                maxlength="254"
+                autocomplete="email"
+                placeholder="ana@primjer.hr"
+                [(ngModel)]="email"
+                [disabled]="busy"
+            /></label>
+            <button class="primary" [disabled]="busy">
+              {{ busy ? 'Šaljemo…' : 'Pošalji kod →' }}
+            </button>
+          </form>
+        } @else {
+          <small>Potvrda e-maila</small>
+          <h2>Provjerite poštu</h2>
+          <p>
+            Poslali smo kod na <strong>{{ email }}</strong>. Vrijedi 10 minuta. Unesite ga u ovoj
+            kartici.
+          </p>
+          <form ngNativeValidate (ngSubmit)="verify()">
+            <label
+              >Šesteroznamenkasti kod<input
+                name="code"
+                required
+                inputmode="numeric"
+                pattern="[0-9]{6}"
+                maxlength="6"
+                autocomplete="one-time-code"
+                [(ngModel)]="code"
+            /></label>
+            <button class="primary" [disabled]="busy">Potvrdi i nastavi</button>
+            <button type="button" [disabled]="busy" (click)="challenge = ''; error = ''">
+              Promijeni adresu ili zatraži novi kod
+            </button>
+          </form>
+        }
+        @if (error) {
+          <p role="alert">{{ error }}</p>
+        }
+      </section>
+    </div>
+  } @else {
+    <small>Moj račun · {{ email }}</small>
+    @if (!loaded) {
+      <p>{{ busy ? 'Učitavanje…' : 'Podaci nisu učitani.' }}</p>
+      @if (!busy) {
+        <button (click)="ngOnInit()">Pokušaj ponovno</button>
+      }
+    } @else if (editing) {
+      <h1>{{ event ? 'Uredi događaj' : 'Novi događaj' }}</h1>
+      <form class="editor" ngNativeValidate (ngSubmit)="save()">
+        <fieldset [disabled]="busy">
+          <div class="pair">
+            <label
+              >Naziv događaja<input
+                name="name"
+                required
+                maxlength="200"
+                [(ngModel)]="name"
+                placeholder="Ana i Ivan"
+            /></label>
+            <label
+              >Datum događaja<input name="date" type="date" required [(ngModel)]="date"
+            /></label>
+          </div>
+          <app-event-options #options [o]="settings" />
+          <div class="actions">
+            <button type="button" (click)="editing = false; error = ''">Odustani</button>
+            <button class="primary" [disabled]="options.invalid || !name.trim() || !date || busy">
+              {{ busy ? 'Spremanje…' : event ? 'Spremi promjene' : 'Kreiraj događaj' }}
+            </button>
+          </div>
+        </fieldset>
+      </form>
+    } @else if (event) {
+      <h1>{{ event.name }}</h1>
+      <p>
+        {{ event.eventDate | date: 'dd.MM.yyyy.' }} ·
+        {{ event.isActive ? 'Uključen' : 'Isključen' }}
+      </p>
+      <div class="overview">
+        <section>
+          <small>Pregled događaja</small>
+          <div class="pair">
+            <p>
+              <b>{{ event.totalPhotos }}</b>Fotografije i videi
+            </p>
+            <p>
+              <b>{{ event.guestCount }}</b>Na popisu gostiju
+            </p>
+          </div>
+          <p>Prostor · {{ (event.storageLimitBytes || 0) / 1073741824 }} GB</p>
+          <p>
+            Galerija ·
+            {{ event.retentionDays ? event.retentionDays + ' dana' : 'Bez vremenskog ograničenja' }}
+          </p>
+          <button class="primary" (click)="edit()" [disabled]="busy">Uredi događaj</button>
+        </section>
+        <section>
+          <small>Pozovite goste</small>
+          @if (qr) {
+            <img [src]="qr" alt="QR kod za goste" /><a [href]="qr" download="ReMoment-QR.png"
+              >Preuzmi QR kod ↓</a
+            >
+          }
+          <a [href]="link" target="_blank" rel="noopener">Otvori stranicu za goste ↗</a>
+          <button (click)="copy()" [disabled]="busy">Kopiraj poveznicu</button>
+        </section>
+      </div>
+    } @else {
+      <section class="empty">
+        <small>Prvi korak</small>
+        <h1>Kreirajte svoj događaj</h1>
+        <p>
+          Odaberite što gosti mogu raditi, uredite izgled galerije i preuzmite QR kod za pozivnice.
+        </p>
+        <p>Jedan događaj · 5 GB · 30 dana</p>
+        <button class="primary" (click)="edit()" [disabled]="busy">+ Novi događaj</button>
+      </section>
+    }
+    @if (notice) {
+      <p role="status">{{ notice }}</p>
+    }
+    @if (error) {
+      <p role="alert">{{ error }}</p>
+    }
+  }
+</main>

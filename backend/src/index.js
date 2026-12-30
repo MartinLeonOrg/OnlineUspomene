@@ -1,3 +1,4 @@
+import { account } from './account.js';
 import { options, interaction } from './options.js';
 import { uploadPhoto, AVAILABLE, isAvailable, mediaKind } from './upload.js';
 
@@ -14,6 +15,12 @@ export default {
     }
 
     try {
+      if (url.pathname.startsWith('/account/'))
+        return await account(request, env, url.pathname, jsonResponse, {
+          adminCreateEvent,
+          adminUpdateEvent,
+          mapEventRow,
+        });
       // -----------------------------------------------------------------
       // ADMIN API — everything under /admin/* requires X-Admin-Key
       // -----------------------------------------------------------------
@@ -415,7 +422,7 @@ async function adminListEvents(request, env) {
   return jsonResponse(request, result.results.map(mapEventRow));
 }
 
-async function adminCreateEvent(request, env) {
+async function adminCreateEvent(request, env, owner = null) {
   const body = await request.json().catch(() => null);
 
   if (!body || typeof body.name !== 'string' || !body.name.trim() || body.name.length > 200) {
@@ -425,11 +432,11 @@ async function adminCreateEvent(request, env) {
   const settings = options(body.options);
   if (!settings)
     return jsonResponse(request, { error: 'Provjerite postavke događaja i izazove.' }, 400);
-  const retention = body.retentionDays ?? 30;
+  const retention = owner ? 30 : (body.retentionDays ?? 30);
   if (![30, 90].includes(retention) || !validDate(body.eventDate)) {
     return jsonResponse(request, { error: 'Odaberite 30 ili 90 dana te ispravan datum.' }, 400);
   }
-  const slug = body.slug ? slugify(body.slug) : generateSlug();
+  const slug = !owner && body.slug ? slugify(body.slug) : generateSlug();
   if (!slug) return jsonResponse(request, { error: 'Neispravan slug.' }, 400);
 
   const existing = await env.online_uspomene_db
@@ -443,17 +450,20 @@ async function adminCreateEvent(request, env) {
 
   const result = await env.online_uspomene_db
     .prepare(
-      `INSERT INTO events (slug, name, event_date, is_active, retention_days,options_json) VALUES (?, ?, ?, ?, ?,?)`
+      `INSERT INTO events (slug, name, event_date, is_active, retention_days,options_json,owner_id) VALUES (?, ?, ?, ?, ?,?,?) ON CONFLICT(owner_id) DO NOTHING`
     )
     .bind(
       slug,
       body.name.trim(),
       body.eventDate || null,
-      body.isActive === false ? 0 : 1,
+      !owner && body.isActive === false ? 0 : 1,
       retention,
-      JSON.stringify(settings)
+      JSON.stringify(settings),
+      owner
     )
     .run();
+  if (!result.meta.changes)
+    return jsonResponse(request, { error: 'Već imate događaj. Osvježite stranicu.' }, 409);
 
   const row = await env.online_uspomene_db
     .prepare(`SELECT * FROM events WHERE id = ?`)
@@ -467,8 +477,9 @@ async function adminCreateEvent(request, env) {
   );
 }
 
-async function adminUpdateEvent(request, env, id) {
+async function adminUpdateEvent(request, env, id, owner = null) {
   const body = await request.json().catch(() => ({}));
+  if (!body) return jsonResponse(request, { error: 'Neispravni podaci.' }, 400);
   const fields = [];
   const values = [];
 
@@ -491,7 +502,7 @@ async function adminUpdateEvent(request, env, id) {
     fields.push('event_date = ?');
     values.push(body.eventDate || null);
   }
-  if (body.retentionDays !== undefined) {
+  if (!owner && body.retentionDays !== undefined) {
     if (![0, 30, 90].includes(body.retentionDays))
       return jsonResponse(request, { error: 'Neispravan rok galerije.' }, 400);
     fields.push('retention_days = ?');
@@ -504,9 +515,9 @@ async function adminUpdateEvent(request, env, id) {
 
   fields.push("updated_at = datetime('now')");
   values.push(id);
-
+  if (owner) values.push(owner);
   const result = await env.online_uspomene_db
-    .prepare(`UPDATE events SET ${fields.join(', ')} WHERE id = ?`)
+    .prepare(`UPDATE events SET ${fields.join(', ')} WHERE id = ? ${owner ? 'AND owner_id=?' : ''}`)
     .bind(...values)
     .run();
 
@@ -893,7 +904,7 @@ function getCorsHeaders(request) {
     'Access-Control-Allow-Origin': allowedOrigin,
     'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
     'Access-Control-Allow-Headers':
-      'Content-Type, X-Admin-Key, X-Upload-Id, X-Upload-Batch, X-File-Name, X-Guest-Name, X-Photo-Message, X-Challenge',
+      'Content-Type, Authorization, X-Admin-Key, X-Upload-Id, X-Upload-Batch, X-File-Name, X-Guest-Name, X-Photo-Message, X-Challenge',
     Vary: 'Origin',
   };
 }

@@ -6,6 +6,7 @@ import { NgIf } from '@angular/common';
   standalone: true,
   imports: [NgIf],
   templateUrl: './home.component.html',
+  styleUrl: './home.component.scss',
   styles: [':host { display: block; }'],
 })
 export class HomeComponent {

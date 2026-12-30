@@ -1,0 +1,143 @@
+import { Component, OnInit } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { DatePipe } from '@angular/common';
+import QRCode from 'qrcode';
+import { environment } from '../../../environments/environment';
+import { EventSummary } from '../../core/models';
+import { eventOptions } from '../../core/event-options';
+import { EventOptionsComponent } from '../admin/event-options.component';
+
+const key = 'remoment.account';
+@Component({
+  selector: 'app-account',
+  standalone: true,
+  imports: [FormsModule, DatePipe, EventOptionsComponent],
+  templateUrl: './account.component.html',
+  styleUrl: './account.component.scss',
+})
+export class AccountComponent implements OnInit {
+  email = '';
+  code = '';
+  challenge = '';
+  token = sessionStorage.getItem(key) || '';
+  loaded = false;
+  busy = false;
+  error = '';
+  notice = '';
+  event: EventSummary | null = null;
+  editing = false;
+  name = '';
+  date = '';
+  settings = eventOptions();
+  link = '';
+  qr = '';
+  ngOnInit() {
+    if (this.token) this.run(() => this.load());
+  }
+  private clear() {
+    sessionStorage.removeItem(key);
+    this.token = this.code = this.challenge = this.name = this.date = this.qr = this.link = '';
+    this.loaded = this.editing = false;
+    this.settings = eventOptions();
+    this.event = null;
+  }
+  private async api<T>(path: string, body?: unknown): Promise<T> {
+    const headers: Record<string, string> = {};
+    if (body) headers['Content-Type'] = 'application/json';
+    if (this.token) headers['Authorization'] = 'Bearer ' + this.token;
+    const response = await fetch(environment.workerUrl + '/account/' + path, {
+      method: body ? 'POST' : 'GET',
+      headers,
+      body: JSON.stringify(body),
+      redirect: 'error',
+    });
+    if (response.status === 401) this.clear();
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Zahtjev nije uspio.');
+    return data;
+  }
+  async run(action: () => Promise<void>) {
+    if (this.busy) return;
+    this.busy = true;
+    this.error = this.notice = '';
+    try {
+      await action();
+    } catch (e) {
+      this.error =
+        e instanceof Error && !(e instanceof TypeError)
+          ? e.message
+          : 'Veza nije uspjela. Pokušajte ponovno.';
+    } finally {
+      this.busy = false;
+    }
+  }
+  send() {
+    this.run(async () => {
+      this.challenge = (
+        await this.api<{ challenge: string }>('code', { email: this.email })
+      ).challenge;
+      this.code = '';
+    });
+  }
+  verify() {
+    this.run(async () => {
+      const { token } = await this.api<{ token: string }>('verify', {
+        challenge: this.challenge,
+        code: this.code,
+      });
+      sessionStorage.setItem(key, token);
+      this.token = token;
+      this.challenge = this.code = '';
+      await this.load();
+    });
+  }
+  async load() {
+    const me = await this.api<{ email: string; event: EventSummary | null }>('me');
+    this.email = me.email;
+    this.loaded = true;
+    await this.show(me.event);
+  }
+  async show(item: EventSummary | null) {
+    this.event = item;
+    this.editing = false;
+    this.qr = '';
+    if (item) {
+      this.link = location.origin + '/e/' + encodeURIComponent(item.slug);
+      this.qr = await QRCode.toDataURL(this.link, { width: 720, margin: 4 });
+    }
+  }
+  edit() {
+    this.error = this.notice = '';
+    this.name = this.event?.name || '';
+    this.date = this.event?.eventDate || '';
+    this.settings = structuredClone(eventOptions(this.event?.options));
+    this.editing = true;
+  }
+  save() {
+    this.run(async () => {
+      const updated = await this.api<EventSummary>(
+        this.event ? 'events/' + this.event.id : 'events',
+        { name: this.name.trim(), eventDate: this.date, options: this.settings }
+      );
+      this.notice = this.event ? 'Promjene su spremljene.' : 'Događaj je spreman za goste.';
+      await this.show(updated);
+      window.scrollTo(0, 0);
+    });
+  }
+  copy() {
+    this.run(async () => {
+      await navigator.clipboard.writeText(this.link);
+      this.notice = 'Poveznica je kopirana.';
+    });
+  }
+  logout() {
+    this.run(async () => {
+      try {
+        await this.api('logout', {});
+      } finally {
+        this.clear();
+        this.email = '';
+      }
+    });
+  }
+}

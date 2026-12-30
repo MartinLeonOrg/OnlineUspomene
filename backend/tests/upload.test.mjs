@@ -6,10 +6,17 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+let mailCode;
 const mf = new Miniflare(
   convertV4MiniflareOptions({
+    outboundService: async (request) => {
+      assert.equal(request.url, 'https://api.resend.com/emails');
+      mailCode = (await request.json()).text.match(/[0-9]{6}/)[0];
+      return new Response('{}');
+    },
     modules: [
       { type: 'ESModule', path: join(root, 'src/index.js') },
+      { type: 'ESModule', path: join(root, 'src/account.js') },
       { type: 'ESModule', path: join(root, 'src/options.js') },
       { type: 'ESModule', path: join(root, 'src/upload.js') },
     ],
@@ -18,7 +25,12 @@ const mf = new Miniflare(
     compatibilityFlags: ['nodejs_compat'],
     d1Databases: { online_uspomene_db: 'test-db' },
     r2Buckets: { PHOTOS: 'test-bucket' },
-    bindings: { ADMIN_API_KEY: 'local-test-key', BUCKET_PUBLIC_URL: 'https://mock-r2.invalid' },
+    bindings: {
+      AUTH_FROM: 'test@example.com',
+      RESEND_API_KEY: 'fake',
+      ADMIN_API_KEY: 'local-test-key',
+      BUCKET_PUBLIC_URL: 'https://mock-r2.invalid',
+    },
   })
 );
 const png = Buffer.from(
@@ -34,6 +46,7 @@ try {
     'tests/live-schema-fixture.sql',
     'migrations/0002_upload_safety.sql',
     'migrations/0003_event_options.sql',
+    'migrations/0004_organizers.sql',
   ]) {
     const sql = (await readFile(join(root, file), 'utf8')).replace(/^\s*--.*$/gm, '');
     for (const stmt of sql
@@ -363,6 +376,77 @@ try {
   assert.equal((await get(prefix + '/book')).status, 403);
   const hidden = await get(prefix + '/media');
   check('edited settings enforce guest permissions', () => assert.equal(hidden.status, 403));
+  const call = async (path, body, token = '') => {
+    const r = await mf.dispatchFetch(url + path, {
+      method: body ? 'POST' : 'GET',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify(body),
+    });
+    return { status: r.status, ...(await r.json()) };
+  };
+  const issue = async (email) => {
+    const { challenge, status } = await call('/account/code', { email });
+    assert.equal(status, 200);
+    return { challenge, code: mailCode };
+  };
+  const login = async (email) => {
+    const pair = await issue(email);
+    const r = await call('/account/verify', pair);
+    assert.equal(r.status, 200);
+    assert.ok(r.token);
+    assert.equal((await call('/account/verify', pair)).status, 400);
+    return r.token;
+  };
+  const alice = await login('Alice@example.com');
+  assert.equal((await call('/account/code', { email: 'alice@example.com' })).status, 429);
+  assert.equal((await call('/account/me')).status, 401);
+  assert.equal((await call('/account/me', undefined, alice)).event, null);
+  check('verified email, single use and resend limits', () => assert.equal(typeof alice, 'string'));
+  const entry = await call(
+    '/account/events',
+    { name: 'Ana & Ivan', eventDate: '2030-10-10', slug: 'fake', retentionDays: 0, owner_id: 999 },
+    alice
+  );
+  assert.equal(entry.status, 201);
+  assert.notEqual(entry.slug, 'fake');
+  assert.equal(entry.retentionDays, 30);
+  assert.equal((await call('/account/events', { name: 'Duplicate' }, alice)).status, 409);
+  const route = '/account/events/' + entry.id;
+  assert.equal(
+    (await call(route, { name: 'Ana i Ivan', options: { book: true } }, alice)).options.book,
+    true
+  );
+  const bob = await login('bob@example.com');
+  assert.equal((await call(route, { name: 'Wrong' }, bob)).status, 404);
+  assert.equal((await call('/account/events/1', { name: 'Wrong' }, alice)).status, 404);
+  assert.equal((await call('/admin/events', undefined, bob)).status, 401);
+  assert.equal((await call('/account/me', undefined, bob)).event, null);
+  check('owner isolation and event settings', () => assert.ok(entry.id));
+  await call('/account/logout', {}, alice);
+  assert.equal((await call('/account/me', undefined, alice)).status, 401);
+  await db.prepare('DELETE FROM login_limits').run();
+  const again = await login('alice@example.com');
+  const me = await call('/account/me', undefined, again);
+  assert.equal(me.event.name, 'Ana i Ivan');
+  await db.prepare('UPDATE organizer_sessions SET expires=0').run();
+  assert.equal((await call('/account/me', undefined, again)).status, 401);
+  check('returning account, logout and session expiry', () => assert.equal(me.event.id, entry.id));
+  const attempt = await issue('limit@example.com');
+  for (let i = 0; i < 5; i++)
+    assert.equal(
+      (
+        await call('/account/verify', {
+          ...attempt,
+          code: attempt.code === '000000' ? '111111' : '000000',
+        })
+      ).status,
+      400
+    );
+  assert.equal((await call('/account/verify', attempt)).status, 400);
+  const expiredCode = await issue('expired@example.com');
+  await db.prepare('UPDATE login_codes SET expires=0').run();
+  assert.equal((await call('/account/verify', expiredCode)).status, 400);
+  check('expired codes and failed attempt limit', () => assert.ok(expiredCode.challenge));
   console.log('All backend upload integration tests passed.');
 } finally {
   await mf.dispose();
