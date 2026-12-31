@@ -21,8 +21,8 @@
       <div class="brand">
         <div class="brand-icon">✦</div>
         <div>
-          <strong>Online Uspomene</strong>
-          <span>Admin</span>
+          <strong>ReMoment</strong>
+          <span>Administracija</span>
         </div>
       </div>
 
@@ -30,79 +30,131 @@
         <span class="sidebar-label">GLAVNO</span>
 
         <button
-          [class]="'sidebar-item ' + (activePage === 'organizers' ? 'active' : '')"
-          (click)="setActivePage('organizers')"
-        >
-          Korisnici
-        </button>
-        <button
-          [class]="'sidebar-item ' + (activePage === 'dashboard' ? 'active' : '')"
+          class="sidebar-item"
+          [class.active]="activePage === 'dashboard'"
+          [disabled]="loading || busy"
           (click)="setActivePage('dashboard')"
         >
-          <span>⌂</span>
-          Dashboard
-        </button>
-
-        <button
-          [class]="'sidebar-item ' + (activePage === 'events' ? 'active' : '')"
+          <svg
+            aria-hidden="true"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+          >
+            <path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z" /></svg
+          >Dashboard</button
+        ><button
+          class="sidebar-item"
+          [class.active]="activePage === 'organizers'"
+          [disabled]="loading || busy"
+          (click)="userFilter = 'all'; userQuery = ''; setActivePage('organizers')"
+        >
+          <svg
+            aria-hidden="true"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+          >
+            <path
+              d="M15 21v-2a6 5 0 0 0-12 0v2 M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M17 4q6 3 0 6 M17 14q5 1 5 7"
+            /></svg
+          >Korisnici</button
+        ><button
+          class="sidebar-item"
+          [class.active]="activePage === 'events'"
+          [disabled]="loading || busy"
           (click)="setActivePage('events')"
         >
-          <span>◫</span>
-          Događaji
-        </button>
-
-        <button
-          [class]="'sidebar-item ' + (activePage === 'photos' ? 'active' : '')"
+          <svg
+            aria-hidden="true"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+          >
+            <path d="M3 5h18v16H3z M3 10h18 M8 3v4 M16 3v4" /></svg
+          >Događaji</button
+        ><button
+          class="sidebar-item"
+          [class.active]="activePage === 'photos'"
+          [disabled]="loading || busy"
           (click)="setActivePage('photos')"
         >
-          <span>▧</span>
-          Uspomene
-        </button>
-
-        <button
-          [class]="'sidebar-item ' + (activePage === 'guests' ? 'active' : '')"
+          <svg
+            aria-hidden="true"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+          >
+            <path d="M3 3h18v18H3z M3 18l6-6 4 4 3-3 5 5 M17 8a2 2 0 1 1-4 0 2 2 0 1 1 4 0" /></svg
+          >Uspomene</button
+        ><button
+          class="sidebar-item"
+          [class.active]="activePage === 'guests'"
+          [disabled]="loading || busy"
           (click)="setActivePage('guests')"
         >
-          <span>♙</span>
-          Gosti
-        </button>
-
-        <button
-          [class]="'sidebar-item ' + (activePage === 'qr' ? 'active' : '')"
+          <svg
+            aria-hidden="true"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+          >
+            <path d="M6 4h14v18H4V4h2 M9 2h6v5H9z M8 14l3 3 5-6" /></svg
+          >Gosti</button
+        ><button
+          class="sidebar-item"
+          [class.active]="activePage === 'qr'"
+          [disabled]="loading || busy"
           (click)="setActivePage('qr')"
         >
-          <span>⌗</span>
-          QR kodovi
+          <svg
+            aria-hidden="true"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+          >
+            <path
+              d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h3v3h4v4 M14 19v2 M21 14h.1"
+            /></svg
+          >QR kodovi
         </button>
       </div>
 
       <div class="sidebar-bottom">
-        <div class="storage-box">
-          <div class="storage-header">
-            <span>R2 Storage</span>
-            <strong>
-              {{ stats.storage.usedGB.toFixed(1) }} GB / {{ stats.storage.totalGB }} GB
-            </strong>
-          </div>
-
-          <div class="storage-progress">
-            <div
-              [ngStyle]="{
-                width: Math.min(100, (stats.storage.usedGB / stats.storage.totalGB) * 100) + '%',
-              }"
-            ></div>
-          </div>
-
-          <small>
-            {{ ((stats.storage.usedGB / stats.storage.totalGB) * 100).toFixed(1) }}% iskorišteno
-          </small>
-        </div>
-
         <div class="admin-user">
           <div class="avatar">A</div>
           <div>
-            <strong>Admin</strong>
-            <span>Administrator</span>
+            <strong>Administrator</strong>
           </div>
           <button class="dots" (click)="logout()" [disabled]="busy">Odjava</button>
         </div>
@@ -112,14 +164,18 @@
     <main class="admin-main">
       <header class="topbar">
         <div>
-          <span class="breadcrumb">Admin /</span>
+          <span class="breadcrumb">ReMoment · Admin</span>
           <h1>
             {{ pageTitle }}
           </h1>
         </div>
 
         <div class="topbar-actions">
-          <button class="new-event-button" (click)="setShowNewEvent(true)">
+          <button
+            [disabled]="busy || loading"
+            class="new-event-button"
+            (click)="setShowNewEvent(true)"
+          >
             <span>+</span>
             Novi događaj
           </button>
@@ -133,141 +189,135 @@
       @if (loading) {
         <div class="admin-loading">Učitavanje...</div>
       } @else {
-        @if (activePage === 'organizers') {
-          <section class="permissions">
-            <h2>Odobrenja za kreiranje događaja</h2>
-            <p>
-              Odobrenje vrijedi za jedan događaj. Možete ga povući dok ga korisnik ne iskoristi.
-            </p>
-            <button type="button" (click)="loadOrganizers()" [disabled]="busy">
-              Osvježi popis
-            </button>
-            @for (user of organizers; track user.id) {
-              <article>
-                <div>
-                  <strong>{{ user.email }}</strong><br />
-                  {{
-                    user.state === 'active'
-                      ? 'Događaj · ' + user.eventName
-                      : user.state === 'approved'
-                        ? 'Odobreno'
-                        : 'Čeka odobrenje'
-                  }}
-                </div>
-                @if (user.state !== 'active') {
-                  <button
-                    [disabled]="busy"
-                    [class.withdraw]="user.state === 'approved'"
-                    (click)="approve(user.id, user.email, user.state !== 'approved')"
-                  >
-                    {{ user.state === 'approved' ? 'Povuci odobrenje' : 'Odobri događaj' }}
-                  </button>
+        @if (activePage === 'dashboard' || activePage === 'organizers') {
+          <div class="desk" [class.dual]="activePage === 'dashboard'">
+            <section class="sheet">
+              <header>
+                <h2>{{ activePage === 'dashboard' ? 'Bez odobrenja' : 'Organizatori' }}</h2>
+                @if (activePage === 'dashboard') {
+                  <b>{{ waiting.length }}</b>
                 }
-              </article>
-            } @empty {
-              <p>Još nema registriranih organizatora.</p>
-            }
-          </section>
-        }
-        @if (activePage === 'dashboard') {
-          <section class="stats-grid">
-            <app-stat-card
-              title="Ukupno događaja"
-              [value]="stats.totalEvents"
-              [description]="stats.activeEvents + ' aktivnih'"
-              icon="◫"
-            ></app-stat-card>
-            <app-stat-card
-              title="Uspomene"
-              [value]="stats.totalPhotos"
-              description="vidljivo gostima odmah nakon uploada"
-              icon="▧"
-            ></app-stat-card>
-            <app-stat-card
-              title="Gosti"
-              [value]="totalGuests"
-              description="na listama svih događaja"
-              icon="♙"
-            ></app-stat-card>
-            <app-stat-card
-              title="R2 prostor"
-              [value]="stats.storage.usedGB.toFixed(1) + ' GB'"
-              [description]="'od ukupno ' + stats.storage.totalGB + ' GB'"
-              icon="☁"
-            ></app-stat-card>
-          </section>
-
-          <section class="panel events-panel">
-            <div class="panel-header">
-              <div>
-                <h2>Zadnje uspomene</h2>
-                <p>Najnoviji uploadi (svi statusi)</p>
-              </div>
-              <button class="text-button" (click)="setActivePage('photos')">Sve uspomene →</button>
-            </div>
-
-            <div class="photo-grid">
-              @if (recentPhotos.length === 0) {
-                <p class="empty-state">Još nema dodanih uspomena.</p>
-              } @else {
-                @for (photo of recentPhotos; track photo.id) {
-                  <div class="photo-card">
-                    @if (mediaKind(photo) === 'photo') {
-                      <img [src]="photo.url" alt="" />
-                    } @else {
-                      <div class="admin-media-tile">
-                        <span aria-hidden="true">{{
-                          mediaKind(photo) === 'video' ? '▷' : '♪'
-                        }}</span>
-                        <a [href]="photo.url" target="_blank" rel="noopener noreferrer">{{
-                          mediaKind(photo) === 'video' ? 'Otvori video' : 'Poslušaj poruku'
-                        }}</a>
-                      </div>
-                    }
-                    <div class="photo-overlay">
-                      <strong>{{ photo.guest }}</strong>
-                      <span>
-                        {{ photo.event }} ·{{ ' ' }}
-                        <span [class]="'status-tag ' + photo.status">{{ photo.status }}</span>
-                      </span>
+                <button
+                  class="refresh"
+                  (click)="loadDashboard()"
+                  [disabled]="busy"
+                  title="Osvježi popis"
+                  aria-label="Osvježi popis"
+                >
+                  ↻
+                </button>
+              </header>
+              <p>Jedno odobrenje vrijedi za jedan događaj.</p>
+              @if (activePage === 'organizers') {
+                <div class="filters">
+                  <input
+                    type="search"
+                    aria-label="Pretraži korisnike"
+                    placeholder="E-mail ili naziv događaja"
+                    [value]="userQuery"
+                    (input)="userQuery = $any($event.target).value"
+                  />
+                  <select
+                    aria-label="Status korisnika"
+                    [value]="userFilter"
+                    (change)="userFilter = $any($event.target).value"
+                  >
+                    <option value="all">Svi statusi</option>
+                    <option value="waiting">Bez odobrenja</option>
+                    <option value="approved">Odobreno</option>
+                    <option value="active">Ima događaj</option>
+                  </select>
+                </div>
+              }
+              @if (!error) {
+                @for (
+                  user of activePage === 'dashboard' ? waiting.slice(0, 5) : visibleUsers;
+                  track user.id
+                ) {
+                  <article>
+                    <i aria-hidden="true">{{ user.email.charAt(0) }}</i>
+                    <div>
+                      <strong>{{ user.email }}</strong>
+                      @if (activePage === 'organizers') {
+                        <small>{{
+                          user.state === 'active'
+                            ? user.eventName
+                            : user.state === 'approved'
+                              ? 'Odobreno'
+                              : 'Bez odobrenja'
+                        }}</small>
+                      }
                     </div>
-                  </div>
+                    @if (user.state !== 'active') {
+                      <button
+                        class="grant"
+                        [class.withdraw]="user.state === 'approved'"
+                        [disabled]="busy"
+                        (click)="approve(user.id, user.email, user.state !== 'approved')"
+                      >
+                        {{
+                          user.state === 'approved'
+                            ? 'Povuci odobrenje'
+                            : activePage === 'dashboard'
+                              ? 'Odobri'
+                              : 'Odobri događaj'
+                        }}
+                      </button>
+                    }
+                  </article>
+                } @empty {
+                  <p class="quiet">
+                    {{
+                      activePage === 'dashboard'
+                        ? 'Nema računa bez odobrenja.'
+                        : 'Nema korisnika za ovaj prikaz.'
+                    }}
+                  </p>
                 }
               }
-            </div>
-          </section>
-
-          <section class="panel events-panel">
-            <div class="panel-header">
-              <div>
-                <h2>Događaji</h2>
-                <p>Pregled svih događaja</p>
-              </div>
-              <button class="text-button" (click)="setActivePage('events')">Svi događaji →</button>
-            </div>
-
-            <app-events-table
-              [events]="events.slice(0, 5)"
-              (qr)="selectedEvent = $event; setShowQR(true)"
-              (toggleActive)="handleToggleActive($event)"
-              (edit)="setEditingEvent($event)"
-              (delete)="handleDeleteEvent($event)"
-            ></app-events-table>
-          </section>
+              @if (activePage === 'dashboard') {
+                <button class="more" (click)="openWaiting()" [disabled]="busy">
+                  Pregledaj popis →
+                </button>
+              }
+            </section>
+            @if (activePage === 'dashboard') {
+              <section class="sheet">
+                <header>
+                  <h2>Aktivni događaji</h2>
+                  <b>{{ activeEvents.length }}</b>
+                </header>
+                <p>Prvo su prikazani najbliži nadolazeći datumi.</p>
+                @if (!error) {
+                  @for (event of activeEvents.slice(0, 5); track event.id) {
+                    <article>
+                      <i aria-hidden="true">✦</i>
+                      <div>
+                        <strong>{{ event.name }}</strong
+                        ><small>{{ dateLabel(event.eventDate) }}</small>
+                      </div>
+                      <button [disabled]="busy" (click)="setEditingEvent(event)">Uredi</button>
+                      <button [disabled]="busy" (click)="selectedEvent = event; setShowQR(true)">
+                        QR
+                      </button>
+                    </article>
+                  } @empty {
+                    <p class="quiet">Nema aktivnih događaja.</p>
+                  }
+                }
+                <button
+                  class="more"
+                  [disabled]="busy"
+                  (click)="search = ''; statusFilter = 'all'; setActivePage('events')"
+                >
+                  Svi događaji →
+                </button>
+              </section>
+            }
+          </div>
         }
-
         @if (activePage === 'events') {
           <section class="page-section">
-            <div class="page-actions">
-              <div>
-                <h2>Svi događaji</h2>
-                <p>Upravljajte događajima i QR kodovima.</p>
-              </div>
-              <button class="new-event-button" (click)="setShowNewEvent(true)">
-                + Novi događaj
-              </button>
-            </div>
-
             <div class="search-row">
               <div class="search-box">
                 <span>⌕</span>
