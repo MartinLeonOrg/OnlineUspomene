@@ -15,8 +15,8 @@ const publicKey = {
   kid: 'local',
   alg: 'RS256',
 };
-const sign = (sub, nonce, aud = 'test-client') =>
-  new SignJWT({ nonce, email: sub + '@gmail.com', email_verified: true })
+const sign = (sub, nonce, aud = 'test-client', email = sub + '@gmail.com', verified = true) =>
+  new SignJWT({ nonce, email, email_verified: verified })
     .setProtectedHeader({ alg: 'RS256', kid: 'local' })
     .setSubject(sub)
     .setAudience(aud)
@@ -601,6 +601,44 @@ try {
   await db.prepare('DELETE FROM events WHERE id=?').bind(eventId).run();
   assert.equal((await call('/account/events', { name: 'Reuse' }, regular.token)).status, 403);
   console.log('One successful concurrent creation, no reuse after deletion.');
+  const googleLogin = async (sub, email, verified = true) =>
+    call('/account/google', {
+      credential: await sign(sub, 'login', 'test-client', email, verified),
+    });
+  const gmail = 'legacy@gmail.com';
+  await login(gmail);
+  const old = await db.prepare('SELECT id FROM organizers WHERE email=?').bind(gmail).first();
+  assert.equal((await googleLogin('bad', gmail, false)).status, 401);
+  assert.equal((await googleLogin('other', 'bob@example.com')).status, 409);
+  assert.equal(
+    (await call('/admin/organizers/' + old.id + '/approve', {}, adminToken)).status,
+    200
+  );
+  const linked = await googleLogin('legacy-id', 'Legacy@gmail.com');
+  assert.equal(linked.status, 200);
+  assert.equal((await call('/account/me', undefined, linked.token)).canCreate, true);
+  const saved = await call('/account/events', { name: 'Legacy event' }, linked.token);
+  assert.equal(saved.status, 201);
+  // Reproduce a pre-migration organizer with an existing event.
+  await db.prepare('UPDATE organizers SET google_sub=NULL WHERE id=?').bind(old.id).run();
+  for (let i = 0; i < 2; i++) {
+    const session = await googleLogin('legacy-id', gmail);
+    assert.equal(session.status, 200);
+    const profile = await call('/account/me', undefined, session.token);
+    assert.equal(profile.event.id, saved.id);
+    assert.equal(profile.canCreate, false);
+    assert.equal((await call('/admin/organizers', undefined, session.token)).status, 401);
+  }
+  assert.equal((await googleLogin('different-sub', gmail)).status, 409);
+  const match = await db
+    .prepare('SELECT id,google_sub FROM organizers WHERE email=?')
+    .bind(gmail)
+    .first();
+  assert.equal(match.id, old.id);
+  assert.equal(match.google_sub, 'legacy-id');
+  check('verified Gmail links once and preserves owner, event and permissions', () =>
+    assert.ok(match.id)
+  );
   await db.prepare('UPDATE organizer_sessions SET expires=0').run();
   assert.equal((await call('/account/me', undefined, again)).status, 401);
   check('returning account, logout and session expiry', () => assert.equal(me.event.id, entry.id));
