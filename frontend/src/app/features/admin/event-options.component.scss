@@ -86,3 +86,129 @@ textarea {
   padding: 10px;
   font: 14px var(--sans);
 }
+:host,
+section,
+details {
+  min-width: 0;
+}
+details label,
+.taskbox label {
+  display: grid;
+  gap: 7px;
+  font: 600 14px var(--sans);
+  overflow-wrap: anywhere;
+}
+details input,
+textarea,
+.taskbox input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 13px;
+  border: 1px solid #c8d6ca;
+  border-radius: 12px;
+  background: white;
+  color: var(--text);
+  font: 400 16px var(--sans);
+}
+.counter {
+  text-align: right;
+  font-size: 12px;
+  color: var(--text-soft);
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.choices button {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  font-size: 14px;
+}
+.choices [aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px var(--accent-dark);
+  border-color: var(--accent-dark);
+  background: #e8ebe1;
+}
+i {
+  border-radius: 50%;
+  width: 18px;
+  height: 18px;
+}
+.sample {
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 18px;
+  margin-top: 18px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.sample small {
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-size: 11px;
+}
+.sample img {
+  width: 100%;
+  max-height: 210px;
+  object-fit: cover;
+  margin-top: 12px;
+  border-radius: 14px;
+}
+.sample div {
+  font-size: 32px;
+  line-height: 1.1;
+  margin: 16px 0;
+}
+.sample span {
+  display: inline-block;
+  padding: 10px 20px;
+  border-radius: 30px;
+  color: white;
+  margin-top: 16px;
+}
+[data-font=''] {
+  font-family: var(--serif);
+  font-style: italic;
+}
+[data-font='modern'] {
+  font-family: var(--sans);
+}
+[data-font='classic'] {
+  font-family: Georgia, serif;
+}
+[data-font='romantic'] {
+  font-family: 'Palatino Linotype', Palatino, serif;
+  font-style: italic;
+}
+.cover-picker {
+  padding: 10px 0;
+}
+.cover-picker img {
+  display: block;
+  width: 100%;
+  max-height: 230px;
+  object-fit: cover;
+  border-radius: 14px;
+  margin-bottom: 10px;
+}
+.cover-picker input[hidden] {
+  display: none;
+}
+.cover-picker p {
+  font-size: 13px;
+  font-weight: 400;
+  margin: 8px 0;
+  color: var(--text-soft);
+}
+.cover-picker [role='alert'] {
+  color: #8f2d25;
+}
+.cover-picker button {
+  min-height: 44px;
+}

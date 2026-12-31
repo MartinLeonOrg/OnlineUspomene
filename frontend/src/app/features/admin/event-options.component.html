@@ -60,37 +60,82 @@
 }
 <details>
   <summary>Izgled i pozdravna poruka</summary>
+  <div class="cover-picker">
+    <strong>Naslovna fotografija</strong>
+    @if (coverUrl) {
+      <img [src]="coverUrl" alt="Odabrana naslovna fotografija" referrerpolicy="no-referrer" />
+    }
+    <input
+      #picker
+      hidden
+      type="file"
+      accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
+      (change)="pick(picker)"
+    />
+    <button type="button" class="picked" [disabled]="preparing" (click)="picker.click()">
+      {{
+        preparing
+          ? 'Pripremam fotografiju…'
+          : o.cover
+            ? 'Promijeni fotografiju'
+            : 'Odaberi fotografiju'
+      }}
+    </button>
+    @if (o.cover) {
+      <button type="button" [disabled]="preparing" (click)="o.cover = ''; photoError = ''">
+        Ukloni fotografiju
+      </button>
+    }
+    <p>JPG, PNG, WebP ili HEIC do 25 MB. Fotografija će biti javno dostupna nakon spremanja.</p>
+    @if (photoError) {
+      <p role="alert">{{ photoError }}</p>
+    }
+  </div>
   <label
-    >Naslovna fotografija · javni HTTPS link<input
-      type="url"
-      pattern="https://.+"
-      maxlength="1024"
-      [value]="o.cover"
-      (input)="o.cover = $any($event.target).value"
-  /></label>
-  <label
-    >Pozdravna poruka<textarea
-      rows="3"
+    >Pozdravna poruka
+    <textarea
+      rows="4"
       maxlength="320"
+      placeholder="Drago nam je što ste ovdje!"
       [value]="o.welcome"
       (input)="o.welcome = $any($event.target).value"
     ></textarea>
   </label>
-  <label
-    >Boja gumba<select [value]="o.color" (change)="o.color = $any($event.target).value">
-      <option value="">Izvorna</option>
-      <option value="#365744">Maslina</option>
-      <option value="#883f55">Bordo</option>
-      <option value="#324864">Ponoćno plava</option>
-      <option value="#815137">Terakota</option>
-    </select></label
-  >
-  <label
-    >Tipografija naslova<select [value]="o.font" (change)="o.font = $any($event.target).value">
-      <option value="">Izvorna</option>
-      <option value="classic">Klasična</option>
-      <option value="modern">Moderna</option>
-      <option value="romantic">Romantična</option>
-    </select></label
-  >
+  <div class="counter">{{ o.welcome.length }} / 320</div>
+  <strong>Boja gumba</strong>
+  <div class="choices">
+    @for (c of colors; track c[1]) {
+      <button type="button" [attr.aria-pressed]="o.color === c[0]" (click)="o.color = c[0]">
+        <i [style.background]="c[0] || 'var(--accent)'"></i>{{ c[1] }}
+      </button>
+    }
+  </div>
+  <strong>Tipografija naslova</strong>
+  <div class="choices">
+    @for (f of fonts; track f[1]) {
+      <button
+        type="button"
+        [attr.data-font]="f[0]"
+        [attr.aria-pressed]="o.font === f[0]"
+        (click)="o.font = f[0]"
+      >
+        {{ f[1] }}
+      </button>
+    }
+  </div>
+  <div class="sample">
+    <small>Pregled izgleda</small>
+    @if (coverUrl) {
+      <img
+        alt="Naslovna fotografija"
+        [src]="coverUrl"
+        referrerpolicy="no-referrer"
+        (error)="$any($event.target).hidden = true"
+        (load)="$any($event.target).hidden = false"
+      />
+    }
+    <div [attr.data-font]="o.font">{{ titleText.trim() || 'Vaš događaj' }}</div>
+    <p>{{ o.welcome || 'Drago nam je što ovaj poseban dan možemo podijeliti s vama.' }}</p>
+    <span [style.background]="o.color || 'var(--accent)'">Primjer gumba</span>
+  </div>
 </details>

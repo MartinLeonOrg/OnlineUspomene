@@ -1,8 +1,13 @@
+import { adminSession, permissions } from './permissions.js';
 import { account } from './account.js';
 import { options, interaction } from './options.js';
 import { uploadPhoto, AVAILABLE, isAvailable, mediaKind } from './upload.js';
 
-const ALLOWED_ORIGINS = ['http://localhost:5173', 'https://onlineuspomene.netlify.app'];
+const ALLOWED_ORIGINS = [
+  'http://localhost:5173',
+  'http://localhost:4200',
+  'https://onlineuspomene.netlify.app',
+];
 
 export default {
   async fetch(request, env) {
@@ -22,13 +27,22 @@ export default {
           mapEventRow,
         });
       // -----------------------------------------------------------------
-      // ADMIN API — everything under /admin/* requires X-Admin-Key
+      // ADMIN API — everything under /admin/* requires a Google admin session
       // -----------------------------------------------------------------
       if (url.pathname.startsWith('/admin/')) {
-        if (!isAuthorizedAdmin(request, env)) {
+        const admin = await adminSession(request, env);
+        if (!admin) {
           return jsonResponse(request, { error: 'Neautoriziran pristup.' }, 401);
         }
 
+        const response = await permissions(
+          request,
+          env.online_uspomene_db,
+          url.pathname,
+          admin,
+          jsonResponse
+        );
+        if (response) return response;
         const adminEventActivateMatch = url.pathname.match(/^\/admin\/events\/([^/]+)\/activate$/);
         const adminEventDeactivateMatch = url.pathname.match(
           /^\/admin\/events\/([^/]+)\/deactivate$/
@@ -180,7 +194,9 @@ export default {
       ) {
         return jsonResponse(
           request,
-          { error: 'Stari API nije dostupan. Osvježite aplikaciju za novi upload.' },
+          {
+            error: 'Stari API nije dostupan. Osvježite aplikaciju za novi upload.',
+          },
           410
         );
       }
@@ -319,7 +335,7 @@ async function getEvent(request, env, slug) {
 }
 
 // =============================================================================
-// ADMIN HANDLERS (new) — all require X-Admin-Key, checked in fetch() above
+// ADMIN HANDLERS (new) — all require checked in fetch() above
 // =============================================================================
 
 // SQL is constructed only from constant internal column names.
@@ -422,6 +438,61 @@ async function adminListEvents(request, env) {
   return jsonResponse(request, result.results.map(mapEventRow));
 }
 
+// Only keys persisted by the Worker are eligible for cleanup. Never infer ownership from a URL.
+function parseSettings(input) {
+  const prefix = 'data:image/jpeg;base64,';
+  if (typeof input?.cover !== 'string' || !input.cover.startsWith(prefix)) {
+    const settings = options(input);
+    return settings ? { settings } : null;
+  }
+  const settings = options({ ...input, cover: '' });
+  const raw = input.cover.slice(prefix.length);
+  if (!settings || raw.length > 2097152) return null;
+  try {
+    const bytes = Uint8Array.from(atob(raw), (c) => c.charCodeAt(0));
+    if (
+      bytes.length < 100 ||
+      bytes[0] !== 255 ||
+      bytes[1] !== 216 ||
+      bytes[2] !== 255 ||
+      bytes.at(-2) !== 255 ||
+      bytes.at(-1) !== 217
+    )
+      return null;
+    return { settings, bytes };
+  } catch {
+    return null;
+  }
+}
+async function removeCover(env, key) {
+  if (/^covers\/[a-f0-9-]{36}\.jpg$/.test(key))
+    await env.PHOTOS.delete(key).catch(() => console.warn('Neuspjelo brisanje naslovnice'));
+}
+async function persistSettings(env, parsed, previous, save) {
+  const { settings, bytes } = parsed;
+  const old = JSON.parse(previous || '{}');
+  let uploaded;
+  if (bytes) {
+    const url = new URL(env.BUCKET_PUBLIC_URL);
+    if (url.protocol !== 'https:') throw new Error('Provjerite BUCKET_PUBLIC_URL');
+    uploaded = 'covers/' + crypto.randomUUID() + '.jpg';
+    settings.cover = env.BUCKET_PUBLIC_URL.replace(/\/+$/, '') + '/' + uploaded;
+    settings.coverKey = uploaded;
+    await env.PHOTOS.put(uploaded, bytes, {
+      httpMetadata: { contentType: 'image/jpeg' },
+    });
+  } else if (settings.cover && settings.cover === old.cover) settings.coverKey = old.coverKey;
+  let result;
+  try {
+    result = await save(JSON.stringify(settings));
+  } catch (error) {
+    await removeCover(env, uploaded);
+    throw error;
+  }
+  if (!result.meta.changes) await removeCover(env, uploaded);
+  else if (old.coverKey !== settings.coverKey) await removeCover(env, old.coverKey);
+  return result;
+}
 async function adminCreateEvent(request, env, owner = null) {
   const body = await request.json().catch(() => null);
 
@@ -429,7 +500,7 @@ async function adminCreateEvent(request, env, owner = null) {
     return jsonResponse(request, { error: 'Nedostaje naziv događaja.' }, 400);
   }
 
-  const settings = options(body.options);
+  const settings = parseSettings(body.options);
   if (!settings)
     return jsonResponse(request, { error: 'Provjerite postavke događaja i izazove.' }, 400);
   const retention = owner ? 30 : (body.retentionDays ?? 30);
@@ -448,23 +519,53 @@ async function adminCreateEvent(request, env, owner = null) {
     return jsonResponse(request, { error: 'Slug je već zauzet.' }, 409);
   }
 
-  const result = await env.online_uspomene_db
-    .prepare(
-      `INSERT INTO events (slug, name, event_date, is_active, retention_days,options_json,owner_id) VALUES (?, ?, ?, ?, ?,?,?) ON CONFLICT(owner_id) DO NOTHING`
-    )
-    .bind(
-      slug,
-      body.name.trim(),
-      body.eventDate || null,
-      !owner && body.isActive === false ? 0 : 1,
-      retention,
-      JSON.stringify(settings),
-      owner
-    )
-    .run();
-  if (!result.meta.changes)
-    return jsonResponse(request, { error: 'Već imate događaj. Osvježite stranicu.' }, 409);
-
+  // Migration 0001 requires a unique upload_token. Older deployed schemas omit it.
+  const columns = await env.online_uspomene_db.prepare('PRAGMA table_info(events)').all();
+  const needsToken = columns.results.some((column) => column.name === 'upload_token');
+  const db = env.online_uspomene_db;
+  const tokenColumn = needsToken ? ',upload_token' : '';
+  const tokenValue = needsToken ? ',lower(hex(randomblob(32)))' : '';
+  const result = await persistSettings(env, settings, null, async (json) => {
+    const insert = db
+      .prepare(
+        `INSERT INTO events(slug,name,event_date,is_active,retention_days,options_json,owner_id${tokenColumn})
+    SELECT ?,?,?,?,?,?,?${tokenValue}
+    WHERE ? IS NULL OR EXISTS (SELECT 1 FROM event_permissions WHERE organizer_id=? AND state='approved')
+    ON CONFLICT(owner_id) DO NOTHING`
+      )
+      .bind(
+        slug,
+        body.name.trim(),
+        body.eventDate || null,
+        !owner && body.isActive === false ? 0 : 1,
+        retention,
+        json,
+        owner,
+        owner,
+        owner
+      );
+    if (!owner) return insert.run();
+    // Check approval and consume it in one D1 transaction, including concurrent requests.
+    const [saved] = await db.batch([
+      insert,
+      db
+        .prepare(
+          `UPDATE event_permissions SET state='used',changed_at=unixepoch()
+    WHERE organizer_id=? AND state='approved' AND EXISTS (SELECT 1 FROM events WHERE owner_id=?)`
+        )
+        .bind(owner, owner),
+    ]);
+    return saved;
+  });
+  if (!result.meta.changes) {
+    const existingOwner = await db
+      .prepare('SELECT id FROM events WHERE owner_id=?')
+      .bind(owner)
+      .first();
+    if (!existingOwner)
+      return jsonResponse(request, { error: 'Odobrenje više nije aktivno.' }, 403);
+    return jsonResponse(request, { error: 'Već imate događaj.' }, 409);
+  }
   const row = await env.online_uspomene_db
     .prepare(`SELECT * FROM events WHERE id = ?`)
     .bind(result.meta.last_row_id)
@@ -483,13 +584,9 @@ async function adminUpdateEvent(request, env, id, owner = null) {
   const fields = [];
   const values = [];
 
-  if (body?.options !== undefined) {
-    const settings = options(body.options);
-    if (!settings)
-      return jsonResponse(request, { error: 'Provjerite postavke događaja i izazove.' }, 400);
-    fields.push('options_json = ?');
-    values.push(JSON.stringify(settings));
-  }
+  const parsed = body.options === undefined ? undefined : parseSettings(body.options);
+  if (parsed === null)
+    return jsonResponse(request, { error: 'Provjerite postavke i naslovnu fotografiju.' }, 400);
   if (body.name !== undefined) {
     if (typeof body.name !== 'string' || !body.name.trim() || body.name.length > 200)
       return jsonResponse(request, { error: 'Neispravan naziv.' }, 400);
@@ -509,22 +606,32 @@ async function adminUpdateEvent(request, env, id, owner = null) {
     values.push(body.retentionDays);
   }
 
-  if (fields.length === 0) {
+  if (!parsed && !fields.length)
     return jsonResponse(request, { error: 'Nema polja za ažuriranje.' }, 400);
-  }
-
-  fields.push("updated_at = datetime('now')");
-  values.push(id);
-  if (owner) values.push(owner);
-  const result = await env.online_uspomene_db
-    .prepare(`UPDATE events SET ${fields.join(', ')} WHERE id = ? ${owner ? 'AND owner_id=?' : ''}`)
-    .bind(...values)
-    .run();
-
-  if (result.meta.changes === 0) {
-    return jsonResponse(request, { error: 'Događaj nije pronađen.' }, 404);
-  }
-
+  const where = 'id = ?' + (owner ? ' AND owner_id = ?' : '');
+  const args = owner ? [id, owner] : [id];
+  const db = env.online_uspomene_db;
+  const current = await db
+    .prepare('SELECT options_json FROM events WHERE ' + where)
+    .bind(...args)
+    .first();
+  if (!current) return jsonResponse(request, { error: 'Događaj nije pronađen.' }, 404);
+  fields.push("updated_at=datetime('now')");
+  const save = (json) => {
+    if (json !== undefined) {
+      fields.push('options_json=?');
+      values.push(json);
+    }
+    return db
+      .prepare('UPDATE events SET ' + fields.join(', ') + ' WHERE ' + where + ' AND options_json=?')
+      .bind(...values, ...args, current.options_json)
+      .run();
+  };
+  const result = parsed
+    ? await persistSettings(env, parsed, current.options_json, save)
+    : await save();
+  if (!result.meta.changes)
+    return jsonResponse(request, { error: 'Događaj je promijenjen. Osvježite stranicu.' }, 409);
   const row = await env.online_uspomene_db
     .prepare(
       `
@@ -605,7 +712,7 @@ async function adminDeleteEvent(request, env, id) {
   }
 
   const result = await env.online_uspomene_db
-    .prepare(`DELETE FROM events WHERE id = ?`)
+    .prepare(`DELETE FROM events WHERE id = ? RETURNING options_json`)
     .bind(id)
     .run();
 
@@ -613,6 +720,7 @@ async function adminDeleteEvent(request, env, id) {
     return jsonResponse(request, { error: 'Događaj nije pronađen.' }, 404);
   }
 
+  await removeCover(env, JSON.parse(result.results[0].options_json || '{}').coverKey);
   return jsonResponse(request, { ok: true });
 }
 
@@ -828,11 +936,6 @@ async function adminDeleteGuest(request, env, id) {
 // SHARED HELPERS
 // =============================================================================
 
-function isAuthorizedAdmin(request, env) {
-  const key = request.headers.get('X-Admin-Key');
-  return Boolean(env.ADMIN_API_KEY) && key === env.ADMIN_API_KEY;
-}
-
 function mapEventRow(row) {
   return {
     id: row.id,
@@ -904,7 +1007,7 @@ function getCorsHeaders(request) {
     'Access-Control-Allow-Origin': allowedOrigin,
     'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
     'Access-Control-Allow-Headers':
-      'Content-Type, Authorization, X-Admin-Key, X-Upload-Id, X-Upload-Batch, X-File-Name, X-Guest-Name, X-Photo-Message, X-Challenge',
+      'Content-Type, Authorization, X-Upload-Id, X-Upload-Batch, X-File-Name, X-Guest-Name, X-Photo-Message, X-Challenge',
     Vary: 'Origin',
   };
 }

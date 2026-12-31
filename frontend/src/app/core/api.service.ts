@@ -16,13 +16,36 @@ import {
 export class ApiService {
   private readonly http = inject(HttpClient);
   // Only held in memory during the current page session, never bundled or persisted.
-  private adminKey = '';
+  private adminToken = '';
 
-  setAdminKey(key: string) {
-    this.adminKey = key;
+  setAdminToken(key: string) {
+    this.adminToken = key;
   }
-  clearAdminKey() {
-    this.adminKey = '';
+  adminLogin(credential: string) {
+    return this.request<{ token: string }>('POST', '/account/admin-google', {
+      credential,
+    });
+  }
+  organizers() {
+    return this.request<{ id: number; email: string; eventName: string | null; state: string }[]>(
+      'GET',
+      '/admin/organizers',
+      undefined,
+      true
+    );
+  }
+  approve(id: number, grant: boolean) {
+    return this.request(
+      'POST',
+      '/admin/organizers/' + id + (grant ? '/approve' : '/revoke'),
+      {},
+      true
+    );
+  }
+  endSession() {
+    if (this.adminToken)
+      void this.request('POST', '/admin/logout', {}, true).catch(() => undefined);
+    this.adminToken = '';
   }
 
   private async request<T>(
@@ -31,15 +54,21 @@ export class ApiService {
     body?: unknown,
     admin = false
   ): Promise<T> {
-    const headers = admin ? new HttpHeaders({ 'X-Admin-Key': this.adminKey }) : undefined;
+    const headers = admin
+      ? new HttpHeaders({ Authorization: 'Bearer ' + this.adminToken })
+      : undefined;
     try {
       return await firstValueFrom(
-        this.http.request<T>(method, environment.workerUrl + path, { body, headers })
+        this.http.request<T>(method, environment.workerUrl + path, {
+          body,
+          headers,
+        })
       );
     } catch (error) {
       if (error instanceof HttpErrorResponse) {
         const msg = error.error?.error;
-        if (error.status === 401) throw new Error('Neautoriziran pristup. Provjerite admin ključ.');
+        if (error.status === 401)
+          throw new Error('Prijava nije valjana ili je istekla. Prijavite se ponovno.');
         throw new Error(
           typeof msg === 'string'
             ? msg

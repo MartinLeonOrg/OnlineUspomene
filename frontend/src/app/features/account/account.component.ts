@@ -1,3 +1,4 @@
+import { GoogleButtonComponent } from '../../core/google-button.component';
 import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
@@ -11,11 +12,24 @@ const key = 'remoment.account';
 @Component({
   selector: 'app-account',
   standalone: true,
-  imports: [FormsModule, DatePipe, EventOptionsComponent],
+  imports: [GoogleButtonComponent, FormsModule, DatePipe, EventOptionsComponent],
   templateUrl: './account.component.html',
   styleUrl: './account.component.scss',
 })
 export class AccountComponent implements OnInit {
+  canCreate = false;
+  googleLogin(credential: string) {
+    if (this.token) return;
+    this.run(async () => {
+      const { token } = await this.api<{ token: string }>('google', {
+        credential,
+      });
+      sessionStorage.setItem(key, token);
+      this.token = token;
+      this.challenge = this.code = '';
+      await this.load();
+    });
+  }
   email = '';
   code = '';
   challenge = '';
@@ -37,7 +51,7 @@ export class AccountComponent implements OnInit {
   private clear() {
     sessionStorage.removeItem(key);
     this.token = this.code = this.challenge = this.name = this.date = this.qr = this.link = '';
-    this.loaded = this.editing = false;
+    this.canCreate = this.loaded = this.editing = false;
     this.settings = eventOptions();
     this.event = null;
   }
@@ -92,8 +106,13 @@ export class AccountComponent implements OnInit {
     });
   }
   async load() {
-    const me = await this.api<{ email: string; event: EventSummary | null }>('me');
+    const me = await this.api<{
+      email: string;
+      canCreate: boolean;
+      event: EventSummary | null;
+    }>('me');
     this.email = me.email;
+    this.canCreate = me.canCreate === true;
     this.loaded = true;
     await this.show(me.event);
   }
@@ -102,11 +121,12 @@ export class AccountComponent implements OnInit {
     this.editing = false;
     this.qr = '';
     if (item) {
-      this.link = location.origin + '/e/' + encodeURIComponent(item.slug);
+      this.link = environment.guestSiteUrl + '/e/' + encodeURIComponent(item.slug);
       this.qr = await QRCode.toDataURL(this.link, { width: 720, margin: 4 });
     }
   }
   edit() {
+    if (!this.event && !this.canCreate) return;
     this.error = this.notice = '';
     this.name = this.event?.name || '';
     this.date = this.event?.eventDate || '';
@@ -117,7 +137,11 @@ export class AccountComponent implements OnInit {
     this.run(async () => {
       const updated = await this.api<EventSummary>(
         this.event ? 'events/' + this.event.id : 'events',
-        { name: this.name.trim(), eventDate: this.date, options: this.settings }
+        {
+          name: this.name.trim(),
+          eventDate: this.date,
+          options: this.settings,
+        }
       );
       this.notice = this.event ? 'Promjene su spremljene.' : 'Događaj je spreman za goste.';
       await this.show(updated);

@@ -16,6 +16,7 @@ server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
 Thread(target=server.serve_forever,daemon=True).start()
 base=f'http://127.0.0.1:{server.server_port}'
 event=None
+approved=False
 def api(route):
     global event
     request=route.request
@@ -29,7 +30,7 @@ def api(route):
         if path.startswith('events'):
             event=dict(id=42,slug='test',isActive=True,totalPhotos=0,guestCount=0,storageLimitBytes=5368709120,retentionDays=30,**request.post_data_json)
             data=event
-        elif path=='me': data=dict(email='test@example.com',event=event)
+        elif path=='me': data=dict(email='test@example.com',event=event,canCreate=approved)
         else:
             assert path=='logout'
             data={}
@@ -39,6 +40,7 @@ with sync_playwright() as p:
     page=browser.new_page(viewport={'width':375,'height':812})
     page.on('pageerror',lambda e: print(e))
     page.route('https://fonts.**',lambda route:route.abort())
+    page.route('https://accounts.google.com/**',lambda r:r.abort())
     page.route('**/account/**',api)
     page.set_default_timeout(6000)
     page.goto(base+'/dashboard',wait_until='domcontentloaded')
@@ -49,12 +51,33 @@ with sync_playwright() as p:
     click('Pošalji kod')
     page.locator('[name=code]').fill('012345')
     click('Potvrdi i nastavi')
+    expect(page.get_by_text('Čekate odobrenje')).to_be_visible()
+    expect(page.get_by_role('button',name='Novi događaj')).to_have_count(0)
+    approved=True
+    click('Provjeri status')
     click('Novi događaj')
     page.locator('[name=name]').fill('Ana i Ivan')
     page.locator('[name=date]').fill('2030-10-10')
     fits()
+    page.locator('summary').click()
+    picker=page.locator('input[type=file]')
+    picker.set_input_files(str(root/'pozivnica1.png'))
+    expect(page.get_by_text('Promijeni fotografiju')).to_be_visible(timeout=15000)
+    fits()
+    click('Ukloni fotografiju')
+    expect(page.get_by_text('Odaberi fotografiju')).to_be_visible()
+    picker.set_input_files(str(root/'pozivnica1.png'))
+    expect(page.get_by_text('Promijeni fotografiju')).to_be_visible(timeout=15000)
+    page.locator('textarea').fill('Dobro došli!')
+    click('Bordo')
+    click('Moderna')
+    expect(page.locator('.sample p')).to_have_text('Dobro došli!')
+    fits()
     click('Kreiraj događaj')
-    expect(page.locator('img')).to_have_attribute('alt','QR kod za goste')
+    expect(page.get_by_text('Otvori stranicu za goste')).to_have_attribute('href','https://onlineuspomene.netlify.app/e/test')
+    assert event['options']['color']=='#883f55'
+    assert event['options']['cover'].startswith('data:image/jpeg;base64,')
+    expect(page.get_by_alt_text('QR kod za goste')).to_be_visible()
     fits()
     page.reload(wait_until='domcontentloaded')
     click('Uredi događaj')

@@ -1,7 +1,5 @@
-const hash = async (text) => {
-  const data = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(data), (x) => x.toString(16).padStart(2, '0')).join('');
-};
+import { verifyGoogleToken } from './google-auth.js';
+import { digest as hash } from './permissions.js';
 const secret = () => crypto.randomUUID() + crypto.randomUUID();
 async function allowed(db, key, seconds, max) {
   const row = await db
@@ -21,8 +19,70 @@ export async function account(req, env, path, reply, handlers) {
   const invalid = () => fail('Kod nije ispravan ili je istekao.');
   if (post && !req.headers.get('Content-Type')?.toLowerCase().startsWith('application/json'))
     return fail('Očekuje se JSON.', 415);
-  if (post && Number(req.headers.get('content-length')) > 32768)
+  const eventWrite = /^\/account\/events(?:\/\d+)?$/.test(path);
+  if (post && Number(req.headers.get('content-length')) > (eventWrite ? 2162688 : 32768))
     return fail('Prevelik zahtjev.', 413);
+  if (
+    post &&
+    (path === '/account/google' ||
+      path === '/account/admin-google' ||
+      path === '/account/admin-nonce')
+  ) {
+    const admin = path !== '/account/google';
+    if (!env.GOOGLE_CLIENT_ID || (admin && !env.ADMIN_GOOGLE_SUB))
+      return fail('Prijava nije konfigurirana.', 503);
+    const ip = await hash(req.headers.get('CF-Connecting-IP') || 'local');
+    await db.batch(
+      ['login_limits', 'admin_sessions', 'organizer_sessions'].map((t) =>
+        db.prepare('DELETE FROM ' + t + ' WHERE expires<=unixepoch()')
+      )
+    );
+    if (!(await allowed(db, path + ip, 60, 20))) return fail('Previše pokušaja prijave.', 429);
+    if (path === '/account/admin-nonce') {
+      const nonce = secret();
+      await db
+        .prepare('INSERT INTO login_limits VALUES (?,1,unixepoch()+600)')
+        .bind('nonce:' + (await hash(nonce)))
+        .run();
+      return reply(req, { nonce });
+    }
+    const body = await req.json().catch(() => null);
+    if (typeof body?.credential !== 'string' || !body.credential || body.credential.length > 16384)
+      return fail('Nedostaje Google potvrda.');
+    let google;
+    try {
+      google = await verifyGoogleToken(body.credential, env);
+    } catch {
+      return fail('Neispravna Google potvrda.', 401);
+    }
+    const token = secret();
+    if (admin) {
+      if (google.googleId !== env.ADMIN_GOOGLE_SUB || typeof google.nonce !== 'string')
+        return fail('Nemate administratorske ovlasti.', 403);
+      const used = await db
+        .prepare('DELETE FROM login_limits WHERE bucket=? AND expires>unixepoch()')
+        .bind('nonce:' + (await hash(google.nonce)))
+        .run();
+      if (!used.meta.changes) return fail('Ponovite Google prijavu.', 401);
+      await db
+        .prepare('INSERT INTO admin_sessions VALUES (?,?,unixepoch()+3600)')
+        .bind(await hash(token), google.googleId)
+        .run();
+      return reply(req, { token });
+    }
+    const [, created] = await db.batch([
+      db
+        .prepare('INSERT INTO organizers(email,google_sub) VALUES (?,?) ON CONFLICT DO NOTHING')
+        .bind(google.email, google.googleId),
+      db
+        .prepare(
+          'INSERT INTO organizer_sessions SELECT ?,id,unixepoch()+43200 FROM organizers WHERE google_sub=?'
+        )
+        .bind(await hash(token), google.googleId),
+    ]);
+    if (!created.meta.changes) return fail('Račun već postoji. Prijavite se e-mail kodom.', 409);
+    return reply(req, { token });
+  }
   if (post && path === '/account/code') {
     const body = await req.json().catch(() => null);
     const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
@@ -123,7 +183,7 @@ export async function account(req, env, path, reply, handlers) {
   }
   const user = await db
     .prepare(
-      'SELECT o.id,o.email FROM organizer_sessions s JOIN organizers o ON s.organizer_id=o.id WHERE s.digest=? AND s.expires>unixepoch()'
+      "SELECT o.id,o.email,EXISTS(SELECT 1 FROM event_permissions WHERE organizer_id=o.id AND state='approved') AS approved FROM organizer_sessions s JOIN organizers o ON s.organizer_id=o.id WHERE s.digest=? AND s.expires>unixepoch()"
     )
     .bind(key)
     .first();
@@ -136,9 +196,24 @@ export async function account(req, env, path, reply, handlers) {
       )
       .bind(user.id)
       .first();
-    return reply(req, { email: user.email, event: row ? handlers.mapEventRow(row) : null });
+    return reply(req, {
+      email: user.email,
+      canCreate: !row && !!user.approved,
+      event: row ? handlers.mapEventRow(row) : null,
+    });
   }
-  if (post && path === '/account/events') return handlers.adminCreateEvent(req, env, user.id);
+  if (post && path === '/account/events') {
+    if (!user.approved) {
+      const exists = await db
+        .prepare('SELECT id FROM events WHERE owner_id=?')
+        .bind(user.id)
+        .first();
+      return exists
+        ? fail('Već imate događaj.', 409)
+        : fail('Za kreiranje događaja potrebno je odobrenje administratora.', 403);
+    }
+    return handlers.adminCreateEvent(req, env, user.id);
+  }
   const edit = path.match(/^\/account\/events\/(\d+)$/);
   if (post && edit) return handlers.adminUpdateEvent(req, env, Number(edit[1]), user.id);
   return fail('Nepoznata ruta.', 404);
