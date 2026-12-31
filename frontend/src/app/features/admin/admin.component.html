@@ -1,32 +1,19 @@
 @if (!authenticated) {
   <div class="admin-login">
-    <form class="login-card" (submit)="login($event)">
+    <section class="login-card">
       <div class="brand-icon">✦</div>
-      <h1>Online Uspomene</h1>
-      <p>
-        Unesite postojeći administratorski API ključ za pristup admin panelu. Ključ se ne sprema u
-        pregledniku.
-      </p>
-      <label for="admin-key">Admin ključ</label>
-      <input
-        id="admin-key"
-        type="password"
-        autocomplete="off"
-        [value]="adminKey"
-        (input)="adminKey = $any($event.target).value"
-        required
-      />
+      <h1>ReMoment</h1>
+      <p>Prijava za administratore</p>
       @if (authError) {
-        <p role="alert" class="admin-error-banner">{{ authError }}</p>
+        <p class="admin-error-banner" role="alert">{{ authError }}</p>
       }
-      <button
-        type="submit"
-        class="new-event-button"
-        [disabled]="authenticating || !adminKey.trim()"
-      >
-        {{ authenticating ? 'Provjera...' : 'Prijava' }}
-      </button>
-    </form>
+      @if (authenticating) {
+        <p>Provjera pristupa…</p>
+      } @else {
+        <app-google-button [admin]="true" (credential)="login($event)" />
+      }
+      <a href="/dashboard">Prijava za organizatore</a>
+    </section>
   </div>
 } @else {
   <div class="admin-layout">
@@ -42,6 +29,12 @@
       <div class="sidebar-section">
         <span class="sidebar-label">GLAVNO</span>
 
+        <button
+          [class]="'sidebar-item ' + (activePage === 'organizers' ? 'active' : '')"
+          (click)="setActivePage('organizers')"
+        >
+          Korisnici
+        </button>
         <button
           [class]="'sidebar-item ' + (activePage === 'dashboard' ? 'active' : '')"
           (click)="setActivePage('dashboard')"
@@ -140,6 +133,42 @@
       @if (loading) {
         <div class="admin-loading">Učitavanje...</div>
       } @else {
+        @if (activePage === 'organizers') {
+          <section class="permissions">
+            <h2>Odobrenja za kreiranje događaja</h2>
+            <p>
+              Odobrenje vrijedi za jedan događaj. Možete ga povući dok ga korisnik ne iskoristi.
+            </p>
+            <button type="button" (click)="loadOrganizers()" [disabled]="busy">
+              Osvježi popis
+            </button>
+            @for (user of organizers; track user.id) {
+              <article>
+                <div>
+                  <strong>{{ user.email }}</strong><br />
+                  {{
+                    user.state === 'active'
+                      ? 'Događaj · ' + user.eventName
+                      : user.state === 'approved'
+                        ? 'Odobreno'
+                        : 'Čeka odobrenje'
+                  }}
+                </div>
+                @if (user.state !== 'active') {
+                  <button
+                    [disabled]="busy"
+                    [class.withdraw]="user.state === 'approved'"
+                    (click)="approve(user.id, user.email, user.state !== 'approved')"
+                  >
+                    {{ user.state === 'approved' ? 'Povuci odobrenje' : 'Odobri događaj' }}
+                  </button>
+                }
+              </article>
+            } @empty {
+              <p>Još nema registriranih organizatora.</p>
+            }
+          </section>
+        }
         @if (activePage === 'dashboard') {
           <section class="stats-grid">
             <app-stat-card

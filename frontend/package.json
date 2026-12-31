@@ -32,6 +32,7 @@
     "@angular/cli": "^20.3.0",
     "@angular/compiler-cli": "^20.3.0",
     "@eslint/js": "9.39.5",
+    "@types/google.accounts": "^0.0.18",
     "@types/qrcode": "^1.5.5",
     "angular-eslint": "20.7.0",
     "eslint": "9.39.5",

@@ -1,3 +1,4 @@
+import { GoogleButtonComponent } from '../../core/google-button.component';
 import { Component, OnDestroy, inject } from '@angular/core';
 import { NgStyle } from '@angular/common';
 import { ApiService, guestEventUrl } from '../../core/api.service';
@@ -22,7 +23,7 @@ import {
   QrModalComponent,
 } from './admin-widgets';
 
-type AdminPage = 'dashboard' | 'events' | 'photos' | 'guests' | 'qr';
+type AdminPage = 'organizers' | 'dashboard' | 'events' | 'photos' | 'guests' | 'qr';
 const emptyStats = (): DashboardStats => ({
   totalEvents: 0,
   activeEvents: 0,
@@ -37,6 +38,7 @@ const emptyStats = (): DashboardStats => ({
   selector: 'app-admin',
   standalone: true,
   imports: [
+    GoogleButtonComponent,
     NgStyle,
     StatCardComponent,
     EventsTableComponent,
@@ -54,7 +56,42 @@ export class AdminComponent implements OnDestroy {
   private readonly api = inject(ApiService);
   readonly Math = Math;
   authenticated = false;
-  adminKey = '';
+  organizers: {
+    id: number;
+    email: string;
+    eventName: string | null;
+    state: string;
+  }[] = [];
+  async loadOrganizers() {
+    const gen = this.generation;
+    this.loading = true;
+    this.error = '';
+    try {
+      const users = await this.api.organizers();
+      if (gen === this.generation) this.organizers = users;
+    } catch (e) {
+      if (gen === this.generation) this.error = this.getError(e);
+    } finally {
+      if (gen === this.generation) this.loading = false;
+    }
+  }
+  async approve(id: number, email: string, grant: boolean) {
+    if (
+      this.busy ||
+      !confirm((grant ? 'Odobriti jedan događaj za ' : 'Povući odobrenje za ') + email + '?')
+    )
+      return;
+    const gen = this.generation;
+    this.busy = true;
+    try {
+      await this.api.approve(id, grant);
+      if (gen === this.generation) await this.loadOrganizers();
+    } catch (e) {
+      if (gen === this.generation) this.error = this.getError(e);
+    } finally {
+      if (gen === this.generation) this.busy = false;
+    }
+  }
   authenticating = false;
   authError = '';
   stats = emptyStats();
@@ -96,6 +133,7 @@ export class AdminComponent implements OnDestroy {
   get pageTitle() {
     return {
       dashboard: 'Dashboard',
+      organizers: 'Korisnici',
       events: 'Događaji',
       photos: 'Uspomene',
       guests: 'Gosti',
@@ -103,15 +141,15 @@ export class AdminComponent implements OnDestroy {
     }[this.activePage];
   }
 
-  async login(event: Event) {
-    event.preventDefault();
-    if (!this.adminKey.trim() || this.authenticating) return;
+  async login(credential: string) {
+    if (this.authenticating) return;
     const gen = ++this.generation;
     this.authenticating = true;
     this.authError = '';
-    this.api.setAdminKey(this.adminKey.trim());
-    this.adminKey = '';
     try {
+      const { token } = await this.api.adminLogin(credential);
+      if (gen !== this.generation) return;
+      this.api.setAdminToken(token);
       const dashboard = await this.api.dashboard();
       if (gen !== this.generation) return;
       this.stats = dashboard.stats || emptyStats();
@@ -127,7 +165,7 @@ export class AdminComponent implements OnDestroy {
       }
     } catch (e) {
       if (gen === this.generation) {
-        this.api.clearAdminKey();
+        this.api.endSession();
         this.authError = this.getError(e);
       }
     } finally {
@@ -137,8 +175,8 @@ export class AdminComponent implements OnDestroy {
   logout() {
     this.generation++;
     this.guestRequest++;
-    this.api.clearAdminKey();
-    this.adminKey = '';
+    this.api.endSession();
+    this.organizers = [];
     this.authenticated = false;
     this.authenticating = false;
     this.stats = emptyStats();
@@ -210,6 +248,7 @@ export class AdminComponent implements OnDestroy {
   setActivePage(page: AdminPage) {
     this.activePage = page;
     this.error = '';
+    if (page === 'organizers') void this.loadOrganizers();
     if (page === 'photos') void this.loadPhotos();
     if (page === 'guests') void this.loadGuests();
   }
@@ -268,7 +307,10 @@ export class AdminComponent implements OnDestroy {
     return this.action(async () => {
       const updated = await this.api.toggleEvent(event.id, !event.isActive);
       if (this.selectedEvent?.id === event.id)
-        this.selectedEvent = { ...this.selectedEvent, isActive: updated.isActive };
+        this.selectedEvent = {
+          ...this.selectedEvent,
+          isActive: updated.isActive,
+        };
       await this.loadDashboard();
     });
   }

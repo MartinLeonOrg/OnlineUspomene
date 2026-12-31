@@ -7,18 +7,46 @@ import { dirname, join } from 'node:path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 let mailCode;
+import { build } from 'esbuild';
+import { generateKeyPair, SignJWT, exportJWK } from 'jose';
+const pair = await generateKeyPair('RS256');
+const publicKey = {
+  ...(await exportJWK(pair.publicKey)),
+  kid: 'local',
+  alg: 'RS256',
+};
+const sign = (sub, nonce, aud = 'test-client') =>
+  new SignJWT({ nonce, email: sub + '@gmail.com', email_verified: true })
+    .setProtectedHeader({ alg: 'RS256', kid: 'local' })
+    .setSubject(sub)
+    .setAudience(aud)
+    .setIssuer('https://accounts.google.com')
+    .setIssuedAt()
+    .setExpirationTime('5m')
+    .sign(pair.privateKey);
+const bundle = await build({
+  entryPoints: [join(root, 'src/index.js')],
+  bundle: true,
+  format: 'esm',
+  write: false,
+  platform: 'browser',
+});
+let adminToken;
 const mf = new Miniflare(
   convertV4MiniflareOptions({
     outboundService: async (request) => {
+      if (request.url === 'https://www.googleapis.com/oauth2/v3/certs')
+        return Response.json({ keys: [publicKey] });
       assert.equal(request.url, 'https://api.resend.com/emails');
       mailCode = (await request.json()).text.match(/[0-9]{6}/)[0];
       return new Response('{}');
     },
     modules: [
-      { type: 'ESModule', path: join(root, 'src/index.js') },
-      { type: 'ESModule', path: join(root, 'src/account.js') },
-      { type: 'ESModule', path: join(root, 'src/options.js') },
-      { type: 'ESModule', path: join(root, 'src/upload.js') },
+      {
+        type: 'ESModule',
+        path: join(root, 'src/index.js'),
+        contents: bundle.outputFiles[0].text,
+      },
     ],
     modulesRoot: root,
     compatibilityDate: '2026-08-25',
@@ -28,7 +56,8 @@ const mf = new Miniflare(
     bindings: {
       AUTH_FROM: 'test@example.com',
       RESEND_API_KEY: 'fake',
-      ADMIN_API_KEY: 'local-test-key',
+      GOOGLE_CLIENT_ID: 'test-client',
+      ADMIN_GOOGLE_SUB: 'admin',
       BUCKET_PUBLIC_URL: 'https://mock-r2.invalid',
     },
   })
@@ -43,10 +72,13 @@ try {
   const db = await mf.getD1Database('online_uspomene_db');
   const r2 = await mf.getR2Bucket('PHOTOS');
   for (const file of [
-    'tests/live-schema-fixture.sql',
+    process.env.FRESH_D1 ? 'migrations/0001_initial_schema.sql' : 'tests/live-schema-fixture.sql',
     'migrations/0002_upload_safety.sql',
     'migrations/0003_event_options.sql',
     'migrations/0004_organizers.sql',
+    'migrations/0005_google_auth.sql',
+    'migrations/0006_guests.sql',
+    'migrations/0007_admin_approvals.sql',
   ]) {
     const sql = (await readFile(join(root, file), 'utf8')).replace(/^\s*--.*$/gm, '');
     for (const stmt of sql
@@ -55,9 +87,60 @@ try {
       .filter(Boolean))
       await db.prepare(stmt).run();
   }
+  const call = async (path, body, token = '') => {
+    const r = await mf.dispatchFetch(url + path, {
+      method: body ? 'POST' : 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + token,
+      },
+      body: JSON.stringify(body),
+    });
+    return { status: r.status, ...(await r.json()) };
+  };
+
+  const { nonce } = await call('/account/admin-nonce', {});
+  const credential = await sign('admin', nonce);
+  assert.equal(
+    (
+      await call('/account/admin-google', {
+        credential: await sign('other', nonce),
+      })
+    ).status,
+    403
+  );
+  assert.equal(
+    (
+      await call('/account/admin-google', {
+        credential: await sign('admin', nonce, 'wrong'),
+      })
+    ).status,
+    401
+  );
+  const adminLogin = await call('/account/admin-google', { credential });
+  assert.equal(adminLogin.status, 200);
+  adminToken = adminLogin.token;
+  assert.equal((await call('/account/admin-google', { credential })).status, 401);
+  assert.equal(
+    (
+      await mf.dispatchFetch(url + '/admin/dashboard', {
+        headers: { 'X-Admin-Key': 'local-test-key' },
+      })
+    ).status,
+    401
+  );
+  const regular = await call('/account/google', {
+    credential: await sign('admin', 'regular'),
+  });
+  assert.equal(regular.status, 200);
+  assert.equal((await call('/admin/organizers', undefined, regular.token)).status, 401);
+  assert.equal((await call('/account/events', { name: 'No' }, regular.token)).status, 403);
+  console.log('Admin identity, audience, session separation, replay and default deny OK');
   await db
     .prepare(
-      "INSERT INTO events(slug,name) VALUES ('demo','Demo'),('quota','Quota'),('batch','Batch'),('closed','Closed'),('expired','Expired'),('unknown','Unknown')"
+      process.env.FRESH_D1
+        ? "INSERT INTO events(slug,name,upload_token) VALUES ('demo','Demo','a'),('quota','Quota','b'),('batch','Batch','c'),('closed','Closed','d'),('expired','Expired','e'),('unknown','Unknown','f')"
+        : "INSERT INTO events(slug,name) VALUES ('demo','Demo'),('quota','Quota'),('batch','Batch'),('closed','Closed'),('expired','Expired'),('unknown','Unknown')"
     )
     .run();
   await db
@@ -70,7 +153,7 @@ try {
     .run();
   await db
     .prepare(
-      "INSERT INTO photos(event_id,r2_key) SELECT id,'unknown/file' FROM events WHERE slug='unknown'"
+      "INSERT INTO photos(event_id,r2_key,content_type) SELECT id,'unknown/file','image/jpeg' FROM events WHERE slug='unknown'"
     )
     .run();
   const post = async (
@@ -109,7 +192,7 @@ try {
   const get = async (path, admin = false) => {
     const response = await mf.dispatchFetch(
       url + path,
-      admin ? { headers: { 'X-Admin-Key': 'local-test-key' } } : undefined
+      admin ? { headers: { Authorization: 'Bearer ' + adminToken } } : undefined
     );
     return { status: response.status, data: await response.json() };
   };
@@ -137,9 +220,14 @@ try {
   });
   const replayGallery = await get('/events/demo/photos');
   check('no duplicate row', () => assert.equal(replayGallery.data.length, 1));
-  const svg = await post('demo', { type: 'image/svg+xml', body: Buffer.from('<svg></svg>') });
+  const svg = await post('demo', {
+    type: 'image/svg+xml',
+    body: Buffer.from('<svg></svg>'),
+  });
   check('SVG blocked', () => assert.equal(svg.status, 415));
-  const fake = await post('demo', { body: Buffer.from('not really a PNG at all') });
+  const fake = await post('demo', {
+    body: Buffer.from('not really a PNG at all'),
+  });
   check('fake MIME blocked', () => assert.equal(fake.status, 415));
   // A local HTTP server may close the socket early without draining a rejected large body.
   let large;
@@ -177,12 +265,21 @@ try {
     assert.equal(expiredGallery.status, 403);
     assert.equal(closedGallery.status, 403);
   });
-  const stale = await mf.dispatchFetch(url + '/events/demo/presign', { method: 'POST' });
+  const stale = await mf.dispatchFetch(url + '/events/demo/presign', {
+    method: 'POST',
+  });
   check('old presign blocked', () => assert.equal(stale.status, 410));
   const admin = await mf.dispatchFetch(url + '/admin/events', {
     method: 'POST',
-    headers: { 'X-Admin-Key': 'local-test-key', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: 'New', eventDate: '2027-02-28', retentionDays: 90 }),
+    headers: {
+      Authorization: 'Bearer ' + adminToken,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      name: 'New',
+      eventDate: '2027-02-28',
+      retentionDays: 90,
+    }),
   });
   const event = await admin.json();
   check('admin event and retention', () => {
@@ -191,7 +288,7 @@ try {
     assert.equal(event.storageLimitBytes, 5368709120);
   });
   const adminList = await mf.dispatchFetch(url + '/admin/events', {
-    headers: { 'X-Admin-Key': 'local-test-key' },
+    headers: { Authorization: 'Bearer ' + adminToken },
   });
   check('admin list remains functional', () => assert.equal(adminList.status, 200));
   const mediaPath = '/media/upload';
@@ -202,7 +299,11 @@ try {
   const voiceOptions = { path: mediaPath, type: 'audio/webm', body: voice };
   const v = await post('demo', videoOptions);
   const a = await post('demo', voiceOptions);
-  const safari = await post('demo', { path: mediaPath, type: 'audio/mp4', body: safariVoice });
+  const safari = await post('demo', {
+    path: mediaPath,
+    type: 'audio/mp4',
+    body: safariVoice,
+  });
   check('video and both browser audio containers uploaded', () => {
     for (const result of [v, a, safari]) assert.equal(result.status, 201, JSON.stringify(result));
     assert.match(v.data.key, /\/videos\//);
@@ -232,7 +333,10 @@ try {
     assert.equal(legacy.data[0].mediaType, 'photo');
   });
   const fakeVideo = await post('demo', { ...videoOptions, body: png });
-  const fakeVoice = await post('demo', { ...voiceOptions, body: Buffer.alloc(100) });
+  const fakeVoice = await post('demo', {
+    ...voiceOptions,
+    body: Buffer.alloc(100),
+  });
   const oldUpload = await post('demo', { ...videoOptions, path: '/upload' });
   check('mislabelled media and legacy video upload blocked', () => {
     assert.equal(fakeVideo.status, 415);
@@ -285,12 +389,12 @@ try {
   });
   const reject = await mf.dispatchFetch(url + '/admin/photos/' + v.data.id + '/reject', {
     method: 'POST',
-    headers: { 'X-Admin-Key': 'local-test-key' },
+    headers: { Authorization: 'Bearer ' + adminToken },
   });
   const afterReject = await get('/events/demo/media');
   const deletion = await mf.dispatchFetch(url + '/admin/photos/' + a.data.id, {
     method: 'DELETE',
-    headers: { 'X-Admin-Key': 'local-test-key' },
+    headers: { Authorization: 'Bearer ' + adminToken },
   });
   const removed = await r2.get(a.data.key);
   check('media rejection hides in gallery; deletion removes R2', () => {
@@ -310,7 +414,7 @@ try {
       headers: {
         'Content-Type': 'application/json',
         'Content-Length': String(Buffer.byteLength(body)),
-        ...(auth ? { 'X-Admin-Key': 'local-test-key' } : {}),
+        ...(auth ? { Authorization: 'Bearer ' + adminToken } : {}),
       },
       body,
     });
@@ -350,10 +454,20 @@ try {
   const bytes = await mf.dispatchFetch(url + prefix + '/original/' + submitted.data.id);
   assert.deepEqual(Buffer.from(await bytes.arrayBuffer()), png);
   assert.equal(
-    (await submit(prefix + '/book', { visitor, guest: 'Ivan', message: 'Bravo!' })).status,
+    (
+      await submit(prefix + '/book', {
+        visitor,
+        guest: 'Ivan',
+        message: 'Bravo!',
+      })
+    ).status,
     200
   );
-  await submit(prefix + '/book', { visitor, guest: 'Ivan', message: 'Sretno!' });
+  await submit(prefix + '/book', {
+    visitor,
+    guest: 'Ivan',
+    message: 'Sretno!',
+  });
   const book = await get(prefix + '/book');
   check('hearts, original bytes and single note per visitor', () => {
     assert.equal(book.data.length, 1);
@@ -376,14 +490,6 @@ try {
   assert.equal((await get(prefix + '/book')).status, 403);
   const hidden = await get(prefix + '/media');
   check('edited settings enforce guest permissions', () => assert.equal(hidden.status, 403));
-  const call = async (path, body, token = '') => {
-    const r = await mf.dispatchFetch(url + path, {
-      method: body ? 'POST' : 'GET',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-      body: JSON.stringify(body),
-    });
-    return { status: r.status, ...(await r.json()) };
-  };
   const issue = async (email) => {
     const { challenge, status } = await call('/account/code', { email });
     assert.equal(status, 200);
@@ -402,20 +508,76 @@ try {
   assert.equal((await call('/account/me')).status, 401);
   assert.equal((await call('/account/me', undefined, alice)).event, null);
   check('verified email, single use and resend limits', () => assert.equal(typeof alice, 'string'));
+  const cover =
+    'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/2wBDAQMDAwQDBAgEBAgQCwkLEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBD/wAARCAAMAAwDAREAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAj/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFgEBAQEAAAAAAAAAAAAAAAAAAAcI/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AnJD2bwAAH//Z';
+  const orgs = await call('/admin/organizers', undefined, adminToken);
+  const oid = Object.values(orgs).find((v) => v.email === 'alice@example.com').id;
+  const grant = '/admin/organizers/' + oid;
+  assert.equal((await call(grant + '/approve', {}, alice)).status, 401);
+  assert.equal((await call('/account/events', { name: 'No' }, alice)).status, 403);
+  assert.equal((await call(grant + '/approve', {}, adminToken)).status, 200);
+  assert.equal((await call(grant + '/revoke', {}, adminToken)).status, 200);
+  assert.equal((await call('/account/events', { name: 'No' }, alice)).status, 403);
+  assert.equal((await call(grant + '/approve', {}, adminToken)).status, 200);
+  assert.equal((await call('/account/me', undefined, alice)).canCreate, true);
   const entry = await call(
     '/account/events',
-    { name: 'Ana & Ivan', eventDate: '2030-10-10', slug: 'fake', retentionDays: 0, owner_id: 999 },
+    {
+      name: 'Ana & Ivan',
+      eventDate: '2030-10-10',
+      slug: 'fake',
+      options: { cover },
+      retentionDays: 0,
+      owner_id: 999,
+    },
     alice
   );
   assert.equal(entry.status, 201);
+  assert.equal((await call('/account/me', undefined, alice)).canCreate, false);
+  assert.equal((await call(grant + '/approve', {}, adminToken)).status, 409);
+  assert.equal(
+    (await db.prepare('SELECT state FROM event_permissions WHERE organizer_id=?').bind(oid).first())
+      .state,
+    'used'
+  );
   assert.notEqual(entry.slug, 'fake');
   assert.equal(entry.retentionDays, 30);
   assert.equal((await call('/account/events', { name: 'Duplicate' }, alice)).status, 409);
   const route = '/account/events/' + entry.id;
+  const keyOf = (url) => new URL(url).pathname.slice(1);
+  const firstCover = keyOf(entry.options.cover);
+  assert.ok(await r2.head(firstCover));
+  assert.equal(entry.options.coverKey, undefined);
+  const same = await call(
+    route,
+    { options: { ...entry.options, coverKey: 'covers/other.jpg' } },
+    alice
+  );
+  assert.equal(same.options.cover, entry.options.cover);
+  const replacement = await call(route, { options: { cover } }, alice);
+  assert.equal(await r2.head(firstCover), null);
+  const newKey = keyOf(replacement.options.cover);
+  assert.ok(await r2.head(newKey));
+  check('R2 cover creation and replacement', () => assert.notEqual(firstCover, newKey));
+  assert.equal(
+    (await call(route, { options: { cover: 'data:image/jpeg;base64,ZmFrZQ==' } }, alice)).status,
+    400
+  );
+  assert.ok(await r2.head(newKey));
   assert.equal(
     (await call(route, { name: 'Ana i Ivan', options: { book: true } }, alice)).options.book,
     true
   );
+  assert.equal(await r2.head(newKey), null);
+  check('cover rejection and removal', () => assert.ok(newKey));
+  const doomed = await submit('/admin/events', { name: 'Cover', options: { cover } }, true);
+  const deleted = await mf.dispatchFetch(url + '/admin/events/' + doomed.data.id, {
+    method: 'DELETE',
+    headers: { Authorization: 'Bearer ' + adminToken },
+  });
+  assert.equal(deleted.status, 200);
+  assert.equal(await r2.head(keyOf(doomed.data.options.cover)), null);
+  check('deleting event removes its cover', () => assert.equal(deleted.status, 200));
   const bob = await login('bob@example.com');
   assert.equal((await call(route, { name: 'Wrong' }, bob)).status, 404);
   assert.equal((await call('/account/events/1', { name: 'Wrong' }, alice)).status, 404);
@@ -428,6 +590,17 @@ try {
   const again = await login('alice@example.com');
   const me = await call('/account/me', undefined, again);
   assert.equal(me.event.name, 'Ana i Ivan');
+  const candidate = Object.values(orgs).find((v) => v.email === 'admin@gmail.com');
+  const route2 = '/admin/organizers/' + candidate.id + '/approve';
+  assert.equal((await call(route2, {}, adminToken)).status, 200);
+  const attempts = await Promise.all(
+    ['One', 'Two'].map((name) => call('/account/events', { name }, regular.token))
+  );
+  assert.deepEqual(attempts.map((r) => r.status).sort(), [201, 409]);
+  const eventId = attempts.find((r) => r.status === 201).id;
+  await db.prepare('DELETE FROM events WHERE id=?').bind(eventId).run();
+  assert.equal((await call('/account/events', { name: 'Reuse' }, regular.token)).status, 403);
+  console.log('One successful concurrent creation, no reuse after deletion.');
   await db.prepare('UPDATE organizer_sessions SET expires=0').run();
   assert.equal((await call('/account/me', undefined, again)).status, 401);
   check('returning account, logout and session expiry', () => assert.equal(me.event.id, entry.id));
@@ -447,6 +620,8 @@ try {
   await db.prepare('UPDATE login_codes SET expires=0').run();
   assert.equal((await call('/account/verify', expiredCode)).status, 400);
   check('expired codes and failed attempt limit', () => assert.ok(expiredCode.challenge));
+  assert.equal((await call('/admin/logout', {}, adminToken)).status, 200);
+  assert.equal((await call('/admin/organizers', undefined, adminToken)).status, 401);
   console.log('All backend upload integration tests passed.');
 } finally {
   await mf.dispose();

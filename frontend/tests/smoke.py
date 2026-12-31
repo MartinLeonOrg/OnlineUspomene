@@ -26,11 +26,13 @@ fail_first=True
 def fulfill(route,obj,status=200,content_type='application/json'):
     route.fulfill(status=status,content_type=content_type,headers={'access-control-allow-origin':'*','access-control-allow-methods':'GET,POST,DELETE,PUT,OPTIONS','access-control-allow-headers':'*'},body=json.dumps(obj) if content_type=='application/json' else obj)
 def api(route):
-    global presigns,uploads,fail_first
+    global presigns,uploads,fail_first,approved
     from urllib.parse import urlparse
     p=urlparse(route.request.url).path; m=route.request.method
     if m=='OPTIONS':return fulfill(route,{})
-    if p.startswith('/admin/') and route.request.headers.get('x-admin-key')!='test-key':
+    if p=='/account/admin-nonce':return fulfill(route,{'nonce':'abc'})
+    if p=='/account/admin-google':return fulfill(route,{'token':'test-token'})
+    if p.startswith('/admin/') and route.request.headers.get('authorization')!='Bearer test-token':
         return fulfill(route,{'error':'Neautoriziran pristup.'},401)
     if p=='/events/new-test':
         return fulfill(route,dict(events[1],active=True))
@@ -42,6 +44,11 @@ def api(route):
         return fulfill(route,notes)
     if p.startswith('/events/new-test/heart/'):return fulfill(route,dict(hearts=1))
     if p.startswith('/events/new-test/original/'):return fulfill(route,png,content_type='application/octet-stream')
+    if p=='/admin/logout':return fulfill(route,{})
+    if p=='/admin/organizers':return fulfill(route,[dict(id=1,email='test@example.org',state='approved' if approved else 'waiting')])
+    if p.startswith('/admin/organizers/1/'):
+        approved=p.endswith('/approve')
+        return fulfill(route,{})
     if p=='/admin/dashboard':
         return fulfill(route,{'stats':dict(totalEvents=len(events),activeEvents=sum(x['isActive'] for x in events),totalPhotos=len(photos),pendingPhotos=len(photos),approvedPhotos=0,rejectedPhotos=0,storage=dict(usedGB=0.1,totalGB=100)),'recentPhotos':[dict(id=x['id'],guest=x['guestName'],event=x['eventName'],eventSlug=x['eventSlug'],status=x['status'],time=x['uploaded'],url=x['url']) for x in photos]})
     if p=='/admin/events':
@@ -100,6 +107,8 @@ with sync_playwright() as p:
     page.route('https://online-uspomene-api.mciko-wedding.workers.dev/**',api)
     page.route('https://mock-r2.test/**',r2)
     page.route('https://fonts.googleapis.com/**',lambda r:r.fulfill(status=200,body='',content_type='text/css'))
+    approved=False
+    page.route('https://accounts.google.com/gsi/client',lambda r:r.fulfill(content_type='application/javascript',body='''window.google={accounts:{id:{initialize(o){this.opts=o},renderButton(el){let b=document.createElement("button");b.textContent="Test Google";b.onclick=()=>this.opts.callback({credential:"mock"});el.append(b)}}}}'''))
     page.goto(base)
     expect(page.get_by_text('Uspomena koja',exact=False)).to_be_visible()
     page.get_by_role('button',name='Pošalji upit').click()
@@ -319,11 +328,12 @@ with sync_playwright() as p:
     expect(page.get_by_text('Stranica nije pronađena')).to_be_visible()
     page.set_viewport_size({'width':1366,'height':900})
     page.goto(base+'/admin')
-    page.get_by_label('Admin ključ').fill('wrong')
-    page.get_by_role('button',name='Prijava').click()
-    expect(page.get_by_role('alert')).to_contain_text('Neautoriziran')
-    page.get_by_label('Admin ključ').fill('test-key')
-    page.get_by_role('button',name='Prijava').click()
+    page.get_by_text('Test Google').click()
+    page.get_by_role('button',name='Korisnici').click()
+    page.get_by_role('button',name='Odobri događaj').click()
+    page.get_by_role('button',name='Povuci odobrenje').click()
+    expect(page.get_by_role('button',name='Odobri događaj')).to_be_visible()
+    page.get_by_role('button',name='Dashboard').click()
     expect(page.get_by_role('heading',name='Dashboard')).to_be_visible()
     expect(page.get_by_text('Ana & Marko',exact=True).first).to_be_visible()
     print('admin dashboard passed',flush=True)
@@ -368,7 +378,7 @@ with sync_playwright() as p:
     page.get_by_role('button',name='Dodaj gosta').click()
     expect(page.get_by_text('Gost 1',exact=True)).to_be_visible()
     page.get_by_role('button',name='Odjava').click()
-    expect(page.get_by_label('Admin ključ')).to_be_visible()
+    expect(page.get_by_text('Test Google')).to_be_visible()
     assert not errors,errors
     page.goto(base+'/e/new-test')
     page.get_by_placeholder('Vaše ime ili nadimak').fill('Nina')

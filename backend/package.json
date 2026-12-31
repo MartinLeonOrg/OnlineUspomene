@@ -13,14 +13,17 @@
     "format:check": "prettier --check \"src/**/*.js\" \"tests/**/*.mjs\" package.json wrangler.jsonc eslint.config.mjs"
   },
   "dependencies": {
-    "aws4fetch": "^1.0.20"
+    "aws4fetch": "^1.0.20",
+    "jose": "^6.3.1"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260829.1",
     "@eslint/js": "9.39.5",
+    "esbuild": "0.28.1",
     "eslint": "9.39.5",
     "eslint-config-prettier": "10.2.0",
     "globals": "16.5.0",
+    "miniflare": "5.20260825.0-alpha",
     "prettier": "3.10.3",
     "wrangler": "^4.125.0"
   }

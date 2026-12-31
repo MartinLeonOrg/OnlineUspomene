@@ -20,10 +20,9 @@
         @if (!challenge) {
           <small>Prijava i registracija</small>
           <h2>Dobro došli</h2>
-          <p>
-            Upišite e-mail za pristup svom događaju. Ako ste prvi put ovdje, potvrdom koda otvarate
-            račun.
-          </p>
+          <p>Prijavite se kako biste pristupili svom događaju.</p>
+          <app-google-button (credential)="googleLogin($event)" />
+          <span class="divider">ili putem e-maila</span>
           <form ngNativeValidate (ngSubmit)="send()">
             <label
               >E-mail adresa<input
@@ -93,7 +92,7 @@
               >Datum događaja<input name="date" type="date" required [(ngModel)]="date"
             /></label>
           </div>
-          <app-event-options #options [o]="settings" />
+          <app-event-options [titleText]="name" #options [o]="settings" />
           <div class="actions">
             <button type="button" (click)="editing = false; error = ''">Odustani</button>
             <button class="primary" [disabled]="options.invalid || !name.trim() || !date || busy">
@@ -103,29 +102,47 @@
         </fieldset>
       </form>
     } @else if (event) {
-      <h1>{{ event.name }}</h1>
-      <p>
-        {{ event.eventDate | date: 'dd.MM.yyyy.' }} ·
-        {{ event.isActive ? 'Uključen' : 'Isključen' }}
-      </p>
       <div class="overview">
-        <section>
-          <small>Pregled događaja</small>
-          <div class="pair">
-            <p>
-              <b>{{ event.totalPhotos }}</b>Fotografije i videi
-            </p>
-            <p>
-              <b>{{ event.guestCount }}</b>Na popisu gostiju
-            </p>
+        <div class="summary">
+          <div class="banner">
+            @if (event.options?.cover) {
+              <img
+                alt=""
+                referrerpolicy="no-referrer"
+                [src]="event.options?.cover"
+                (error)="$any($event.target).hidden = true"
+              />
+            }
+            <div>
+              <small>Vaš događaj</small>
+              <h1>{{ event.name }}</h1>
+              <span
+                >{{ event.eventDate | date: 'dd.MM.yyyy.' }} ·
+                {{ event.isActive ? 'Uključen' : 'Isključen' }}</span
+              >
+            </div>
+            <button (click)="edit()" [disabled]="busy">Uredi događaj</button>
           </div>
-          <p>Prostor · {{ (event.storageLimitBytes || 0) / 1073741824 }} GB</p>
-          <p>
-            Galerija ·
-            {{ event.retentionDays ? event.retentionDays + ' dana' : 'Bez vremenskog ograničenja' }}
-          </p>
-          <button class="primary" (click)="edit()" [disabled]="busy">Uredi događaj</button>
-        </section>
+          <section>
+            <small>Pregled događaja</small>
+            <div class="pair">
+              <p>
+                <b>{{ event.totalPhotos }}</b>Fotografije i videi
+              </p>
+              <p>
+                <b>{{ event.guestCount }}</b>Na popisu gostiju
+              </p>
+              <p>
+                <b>{{ (event.storageLimitBytes || 0) / 1073741824 }} GB</b>Ukupan prostor
+              </p>
+              <p>
+                <b>{{
+                  event.retentionDays ? event.retentionDays + ' dana' : 'Bez roka'
+                }}</b>Dostupnost galerije
+              </p>
+            </div>
+          </section>
+        </div>
         <section>
           <small>Pozovite goste</small>
           @if (qr) {
@@ -137,6 +154,16 @@
           <button (click)="copy()" [disabled]="busy">Kopiraj poveznicu</button>
         </section>
       </div>
+    } @else if (!canCreate) {
+      <section class="empty">
+        <small>Moj račun</small>
+        <h1>Čekate odobrenje</h1>
+        <p>
+          Vaš je račun spreman. Nakon što administrator odobri kreiranje događaja, ovdje ćete moći
+          izraditi svoj događaj.
+        </p>
+        <button class="primary" [disabled]="busy" (click)="ngOnInit()">Provjeri status</button>
+      </section>
     } @else {
       <section class="empty">
         <small>Prvi korak</small>

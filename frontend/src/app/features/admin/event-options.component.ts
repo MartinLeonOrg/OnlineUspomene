@@ -1,4 +1,5 @@
-import { Component, Input } from '@angular/core';
+import { UploadService } from '../../core/upload.service';
+import { Component, Input, inject } from '@angular/core';
 import { EventOptions, choices, Flag } from '../../core/event-options';
 @Component({
   selector: 'app-event-options',
@@ -8,6 +9,64 @@ import { EventOptions, choices, Flag } from '../../core/event-options';
 })
 export class EventOptionsComponent {
   @Input({ required: true }) o!: EventOptions;
+  @Input() titleText = '';
+  readonly colors = [
+    ['', 'Izvorna'],
+    ['#365744', 'Maslina'],
+    ['#883f55', 'Bordo'],
+    ['#324864', 'Ponoćno plava'],
+    ['#815137', 'Terakota'],
+  ];
+  readonly fonts = [
+    ['', 'Izvorna'],
+    ['classic', 'Klasična'],
+    ['modern', 'Moderna'],
+    ['romantic', 'Romantična'],
+  ];
+  private uploads = inject(UploadService);
+  preparing = false;
+  photoError = '';
+  get coverUrl() {
+    return this.o.cover;
+  }
+  async pick(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || this.preparing) return;
+    this.preparing = true;
+    this.photoError = '';
+    let url = '';
+    try {
+      const photo = await this.uploads.normalize(file);
+      url = URL.createObjectURL(photo);
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      const scale = Math.min(1, 1920 / Math.max(image.naturalWidth, image.naturalHeight));
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error();
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      for (const quality of [0.91, 0.82, 0.7, 0.55]) {
+        const data = canvas.toDataURL('image/jpeg', quality);
+        if (data.startsWith('data:image/jpeg;base64,') && data.length <= 2097175) {
+          this.o.cover = data;
+          return;
+        }
+      }
+      throw new Error();
+    } catch {
+      this.photoError =
+        'Fotografiju nije moguće pripremiti. Odaberite JPG, PNG, WebP ili HEIC do 25 MB.';
+    } finally {
+      if (url) URL.revokeObjectURL(url);
+      this.preparing = false;
+    }
+  }
   readonly choices = choices;
   readonly groups: { name: string; keys: Flag[] }[] = [
     { name: 'Što gosti mogu raditi?', keys: ['photos', 'video', 'gallery', 'book'] },
@@ -44,6 +103,7 @@ export class EventOptionsComponent {
   }
   get invalid() {
     return (
+      this.preparing ||
       (!this.o.photos && !this.o.video && !this.o.gallery && !this.o.book) ||
       (this.o.photos && this.o.tasks && (!this.o.challenges.length || !!this.draft.trim()))
     );

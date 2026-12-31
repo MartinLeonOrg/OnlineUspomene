@@ -68,3 +68,43 @@
     padding: 27px;
   }
 }
+
+.permissions {
+  background: white;
+  color: #203b34;
+  padding: clamp(16px, 3vw, 34px);
+  border-radius: 20px;
+  overflow-wrap: anywhere;
+}
+.permissions p {
+  margin: 12px 0 20px;
+}
+.permissions article {
+  border-top: 1px solid #dfe7df;
+  padding: 18px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  line-height: 1.55;
+}
+.permissions button {
+  cursor: pointer;
+  background: #235341;
+  color: white;
+  border: 0;
+  border-radius: 22px;
+  padding: 12px 18px;
+}
+.permissions .withdraw {
+  background: #83402e;
+}
+.permissions > button {
+  margin-bottom: 20px;
+  background: #eef3ed;
+  color: #235341;
+}
+.permissions button:disabled {
+  opacity: 0.55;
+}
