@@ -70,7 +70,21 @@ export async function account(req, env, path, reply, handlers) {
         .run();
       return reply(req, { token });
     }
-    const [, created] = await db.batch([
+    // Only a verified Gmail address may claim a matching unlinked organizer.
+    // The verified subject remains the sole key for issuing a session.
+    const [, , created] = await db.batch([
+      db
+        .prepare(
+          `UPDATE organizers SET google_sub=?
+           WHERE email=? AND google_sub IS NULL AND ?=1
+           AND NOT EXISTS (SELECT 1 FROM organizers WHERE google_sub=?)`
+        )
+        .bind(
+          google.googleId,
+          google.email,
+          google.email.endsWith('@gmail.com') ? 1 : 0,
+          google.googleId
+        ),
       db
         .prepare('INSERT INTO organizers(email,google_sub) VALUES (?,?) ON CONFLICT DO NOTHING')
         .bind(google.email, google.googleId),
