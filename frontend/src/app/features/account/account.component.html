@@ -21,7 +21,9 @@
           <small>Prijava i registracija</small>
           <h2>Dobro došli</h2>
           <p>Prijavite se kako biste pristupili svom događaju.</p>
-          <app-google-button (credential)="googleLogin($event)" />
+          @if (!busy) {
+            <app-google-button [admin]="true" (credential)="googleLogin($event)" />
+          }
           <span class="divider">ili putem e-maila</span>
           <form ngNativeValidate (ngSubmit)="send()">
             <label
@@ -89,13 +91,24 @@
                 placeholder="Ana i Ivan"
             /></label>
             <label
-              >Datum događaja<input name="date" type="date" required [(ngModel)]="date"
+              >Datum događaja<input
+                name="date"
+                type="date"
+                [readonly]="!!event"
+                [required]="!event"
+                [(ngModel)]="date"
             /></label>
           </div>
+          @if (event) {
+            <p>Za promjenu datuma javite se administratoru.</p>
+          }
           <app-event-options [titleText]="name" #options [o]="settings" />
           <div class="actions">
             <button type="button" (click)="editing = false; error = ''">Odustani</button>
-            <button class="primary" [disabled]="options.invalid || !name.trim() || !date || busy">
+            <button
+              class="primary"
+              [disabled]="options.invalid || !name.trim() || (!event && !date) || busy"
+            >
               {{ busy ? 'Spremanje…' : event ? 'Spremi promjene' : 'Kreiraj događaj' }}
             </button>
           </div>
@@ -171,7 +184,7 @@
         <p>
           Odaberite što gosti mogu raditi, uredite izgled galerije i preuzmite QR kod za pozivnice.
         </p>
-        <p>Jedan događaj · 5 GB · 30 dana</p>
+        <p>Jedan događaj · {{ packageGb }} GB · {{ packageDays }} dana</p>
         <button class="primary" (click)="edit()" [disabled]="busy">+ Novi događaj</button>
       </section>
     }

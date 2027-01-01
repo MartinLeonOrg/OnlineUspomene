@@ -1,5 +1,7 @@
 import { GoogleButtonComponent } from '../../core/google-button.component';
-import { Component, OnInit } from '@angular/core';
+import { ApiService } from '../../core/api.service';
+import { Router } from '@angular/router';
+import { Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
 import QRCode from 'qrcode';
@@ -17,13 +19,30 @@ const key = 'remoment.account';
   styleUrl: './account.component.scss',
 })
 export class AccountComponent implements OnInit {
+  private readonly adminApi = inject(ApiService);
+  private readonly router = inject(Router);
+  packageGb = 5;
+  packageDays = 30;
   canCreate = false;
   googleLogin(credential: string) {
     if (this.token) return;
     this.run(async () => {
-      const { token } = await this.api<{ token: string }>('google', {
+      const { token, role } = await this.api<{ token: string; role?: string }>('google', {
         credential,
+        dashboard: true,
       });
+      if (role === 'admin') {
+        this.clear();
+        this.adminApi.setAdminToken(token);
+        try {
+          if (!(await this.router.navigateByUrl('/admin', { replaceUrl: true })))
+            throw new Error('Ponovite prijavu.');
+        } catch (e) {
+          this.adminApi.endSession();
+          throw e;
+        }
+        return;
+      }
       sessionStorage.setItem(key, token);
       this.token = token;
       this.challenge = this.code = '';
@@ -109,8 +128,12 @@ export class AccountComponent implements OnInit {
     const me = await this.api<{
       email: string;
       canCreate: boolean;
+      packageGb: number;
+      packageDays: number;
       event: EventSummary | null;
     }>('me');
+    this.packageGb = me.packageGb ?? 5;
+    this.packageDays = me.packageDays ?? 30;
     this.email = me.email;
     this.canCreate = me.canCreate === true;
     this.loaded = true;

@@ -1,5 +1,7 @@
+import { PlanComponent, plans } from './plan.component';
+import { Organizer } from '../../core/models';
 import { GoogleButtonComponent } from '../../core/google-button.component';
-import { Component, OnDestroy, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { ApiService, guestEventUrl } from '../../core/api.service';
 import { EventPayload, EventSummary, Guest, GuestPayload, Photo } from '../../core/models';
 import {
@@ -17,6 +19,7 @@ type AdminPage = 'organizers' | 'dashboard' | 'events' | 'photos' | 'guests' | '
   selector: 'app-admin',
   standalone: true,
   imports: [
+    PlanComponent,
     GoogleButtonComponent,
     EventsTableComponent,
     GuestsPanelComponent,
@@ -29,15 +32,39 @@ type AdminPage = 'organizers' | 'dashboard' | 'events' | 'photos' | 'guests' | '
   templateUrl: './admin.component.html',
   styleUrl: './admin.component.scss',
 })
-export class AdminComponent implements OnDestroy {
+export class AdminComponent implements OnDestroy, OnInit {
+  readonly plans = plans;
   private readonly api = inject(ApiService);
   authenticated = false;
-  organizers: {
-    id: number;
-    email: string;
-    eventName: string | null;
-    state: string;
-  }[] = [];
+  organizers: Organizer[] = [];
+  customer: Organizer | null = null;
+  creatingFor: Organizer | null = null;
+  payment = 'all';
+  notice = '';
+  openPlan(u: Organizer) {
+    this.notice = this.error = '';
+    this.customer = u;
+  }
+  savePlan(data: unknown) {
+    const u = this.customer;
+    if (!u) return;
+    const gen = this.generation;
+    void this.action(async () => {
+      await this.api.savePackage(u.id, data);
+      if (gen !== this.generation) return;
+      this.customer = null;
+      this.notice = 'Paket je spremljen za ' + u.email + '.';
+      await this.loadDashboard();
+    });
+  }
+  createFor(u: Organizer) {
+    this.creatingFor = u;
+    this.showNewEvent = true;
+    this.error = '';
+  }
+  ngOnInit() {
+    if (this.api.hasAdminSession) void this.login();
+  }
   userQuery = '';
   userFilter = 'all';
   get waiting() {
@@ -47,8 +74,9 @@ export class AdminComponent implements OnDestroy {
     const term = this.userQuery.trim().toLowerCase();
     return this.organizers.filter(
       (u) =>
+        (this.payment === 'all' || (this.payment === 'paid') === !!u.paidAt) &&
         (this.userFilter === 'all' || u.state === this.userFilter) &&
-        (u.email + ' ' + (u.eventName || '')).toLowerCase().includes(term),
+        (u.email + ' ' + (u.eventName || '')).toLowerCase().includes(term)
     );
   }
   get activeEvents() {
@@ -64,6 +92,7 @@ export class AdminComponent implements OnDestroy {
     return date ? date.slice(0, 10).split('-').reverse().join('.') + '.' : 'Bez datuma';
   }
   openWaiting() {
+    this.payment = 'all';
     this.userFilter = 'waiting';
     this.userQuery = '';
     this.setActivePage('organizers');
@@ -111,7 +140,7 @@ export class AdminComponent implements OnDestroy {
         (event.name.toLowerCase().includes(search) || event.slug.toLowerCase().includes(search)) &&
         (this.statusFilter === 'all' ||
           (this.statusFilter === 'active' && event.isActive) ||
-          (this.statusFilter === 'inactive' && !event.isActive)),
+          (this.statusFilter === 'inactive' && !event.isActive))
     );
   }
   get guestLink() {
@@ -128,15 +157,17 @@ export class AdminComponent implements OnDestroy {
     }[this.activePage];
   }
 
-  async login(credential: string) {
+  async login(credential?: string) {
     if (this.authenticating) return;
     const gen = ++this.generation;
     this.authenticating = true;
     this.authError = '';
     try {
-      const { token } = await this.api.adminLogin(credential);
-      if (gen !== this.generation) return;
-      this.api.setAdminToken(token);
+      if (credential) {
+        const { token } = await this.api.adminLogin(credential);
+        if (gen !== this.generation) return;
+        this.api.setAdminToken(token);
+      }
       await this.api.dashboard();
       if (gen !== this.generation) return;
       this.authenticated = true;
@@ -156,6 +187,9 @@ export class AdminComponent implements OnDestroy {
     this.api.endSession();
     this.userFilter = this.statusFilter = 'all';
     this.userQuery = this.search = '';
+    this.customer = this.creatingFor = null;
+    this.payment = 'all';
+    this.notice = '';
     this.organizers = [];
     this.authenticated = false;
     this.authenticating = false;
@@ -225,6 +259,7 @@ export class AdminComponent implements OnDestroy {
 
   setActivePage(page: AdminPage) {
     if (this.busy || this.loading) return;
+    this.notice = '';
     this.activePage = page;
     this.error = '';
     if (page === 'organizers' || page === 'dashboard') void this.loadDashboard();
@@ -238,6 +273,7 @@ export class AdminComponent implements OnDestroy {
     void this.loadGuests();
   }
   setShowNewEvent(value: boolean) {
+    this.creatingFor = null;
     this.showNewEvent = value;
   }
   setEditingEvent(event: EventSummary | null) {
@@ -262,7 +298,9 @@ export class AdminComponent implements OnDestroy {
   }
   handleCreateEvent(payload: EventPayload) {
     return this.action(async () => {
-      await this.api.createEvent(payload);
+      await this.api.createEvent(payload, this.creatingFor?.id);
+      if (this.creatingFor) this.notice = 'Događaj je kreiran za ' + this.creatingFor.email + '.';
+      this.creatingFor = null;
       this.showNewEvent = false;
       await this.loadDashboard();
     });

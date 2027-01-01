@@ -17,8 +17,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Retention is counted from the event date (UTC midnight), or created_at if no date.
 // Existing events have retention_days=0 until an admin explicitly configures them.
-export const AVAILABLE = `is_active = 1 AND (retention_days = 0 OR
-  datetime('now') < datetime(COALESCE(event_date, created_at), '+' || retention_days || ' days'))`;
+export const DAYS = '(COALESCE(plan_days,retention_days)+extra_days)';
+export const AVAILABLE = `is_active = 1 AND (${DAYS} = 0 OR
+  datetime('now') < datetime(COALESCE(event_date, created_at), '+' || ${DAYS} || ' days'))`;
 
 export function isAvailable(event) {
   return event.is_active === 1 && Number(event.available) === 1;

@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
 import {
+  Organizer,
   Dashboard,
   EventSummary,
   EventPayload,
@@ -26,13 +27,14 @@ export class ApiService {
       credential,
     });
   }
+  get hasAdminSession() {
+    return !!this.adminToken;
+  }
+  savePackage(id: number, data: unknown) {
+    return this.request('POST', '/admin/organizers/' + id + '/package', data, true);
+  }
   organizers() {
-    return this.request<{ id: number; email: string; eventName: string | null; state: string }[]>(
-      'GET',
-      '/admin/organizers',
-      undefined,
-      true
-    );
+    return this.request<Organizer[]>('GET', '/admin/organizers', undefined, true);
   }
   approve(id: number, grant: boolean) {
     return this.request(
@@ -113,8 +115,13 @@ export class ApiService {
   events() {
     return this.request<EventSummary[]>('GET', '/admin/events', undefined, true);
   }
-  createEvent(data: EventPayload) {
-    return this.request<EventSummary>('POST', '/admin/events', data, true);
+  createEvent(data: EventPayload, owner?: number) {
+    return this.request<EventSummary>(
+      'POST',
+      owner ? '/admin/organizers/' + owner + '/events' : '/admin/events',
+      data,
+      true
+    );
   }
   updateEvent(id: number, data: EventPayload) {
     return this.request<EventSummary>('POST', '/admin/events/' + id, data, true);
