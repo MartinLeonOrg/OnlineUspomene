@@ -60,6 +60,25 @@
 }
 <details>
   <summary>Izgled i pozdravna poruka</summary>
+  <strong>Odaberi predložak</strong>
+  <div class="presets">
+    @for (p of presets; track p.name) {
+      <button
+        type="button"
+        [attr.aria-pressed]="o.color === p.color && o.font === p.font"
+        [style.--tint]="p.color"
+        (click)="applyPreset(p)"
+      >
+        <span aria-hidden="true" [attr.data-font]="p.font">Aa</span>{{ p.name }}
+      </button>
+    }
+  </div>
+  <p>
+    Predložak mijenja boju i naslovni font. Tvoja fotografija i vlastita poruka ostaju sačuvane.
+  </p>
+  @if (canUndo) {
+    <button type="button" (click)="undoPreset()">Vrati prethodni izgled</button>
+  }
   <div class="cover-picker">
     <strong>Naslovna fotografija</strong>
     @if (coverUrl) {

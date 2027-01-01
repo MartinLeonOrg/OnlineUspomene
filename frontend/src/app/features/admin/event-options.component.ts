@@ -10,6 +10,47 @@ import { EventOptions, choices, Flag } from '../../core/event-options';
 export class EventOptionsComponent {
   @Input({ required: true }) o!: EventOptions;
   @Input() titleText = '';
+  readonly presets = [
+    {
+      name: 'Vjenčanje',
+      color: '#365744',
+      font: 'romantic',
+      message: 'Hvala što ste s nama! Pokažite nam kako je naš dan izgledao kroz vaše oči.',
+    },
+    {
+      name: 'Rođendan',
+      color: '#815137',
+      font: 'modern',
+      message: 'Torta, ples i osmijesi – podijelite najdraži trenutak s proslave!',
+    },
+    {
+      name: 'Krštenje',
+      color: '#324864',
+      font: 'classic',
+      message:
+        'Hvala vam što ste dio ovog posebnog dana. Ostavite nam fotografiju za obiteljski album.',
+    },
+  ];
+  private previous?: Pick<EventOptions, 'color' | 'font' | 'welcome'>;
+  applyPreset(preset: (typeof this.presets)[number]) {
+    const { color, font, welcome } = this.o;
+    this.previous ??= { color, font, welcome };
+    if (!welcome.trim() || this.presets.some((p) => p.message === welcome))
+      this.o.welcome = preset.message;
+    this.o.color = preset.color;
+    this.o.font = preset.font;
+  }
+  get canUndo() {
+    return !!this.previous;
+  }
+  undoPreset() {
+    if (!this.previous) return;
+    if (this.presets.some((p) => p.message === this.o.welcome))
+      this.o.welcome = this.previous.welcome;
+    this.o.color = this.previous.color;
+    this.o.font = this.previous.font;
+    this.previous = undefined;
+  }
   readonly colors = [
     ['', 'Izvorna'],
     ['#365744', 'Maslina'],

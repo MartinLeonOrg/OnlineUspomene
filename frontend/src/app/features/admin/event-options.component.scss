@@ -212,3 +212,36 @@ i {
 .cover-picker button {
   min-height: 44px;
 }
+
+.presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(98px, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+.presets button {
+  display: grid;
+  gap: 8px;
+  padding: 12px 6px;
+  border: 1px solid #deded6;
+  border-radius: 14px;
+  color: var(--tint);
+  background: #fffdf8;
+  font-size: 13px;
+}
+.presets button[aria-pressed='true'] {
+  background: var(--tint);
+  color: white;
+  border-color: var(--tint);
+}
+.presets span {
+  font:
+    30px Georgia,
+    serif;
+}
+.presets span[data-font='romantic'] {
+  font-style: italic;
+}
+.presets span[data-font='modern'] {
+  font-family: var(--sans);
+}
