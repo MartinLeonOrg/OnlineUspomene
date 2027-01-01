@@ -20,21 +20,30 @@
         Datum
         <input type="date" [value]="eventDate" (input)="eventDate = $any($event.target).value" />
       </label>
-      <label
-        >Rok galerije
-        <select [value]="retentionDays" (change)="retentionDays = +$any($event.target).value">
-          <option value="30">30 dana</option>
-          <option value="90">90 dana</option>
-        </select>
-      </label>
-      <small
-        >Rok se računa od datuma događaja (ili od kreiranja ako datum nije postavljen). Prostor: 5
-        GB.</small
-      >
+      @if (owner) {
+        <strong>{{ owner.email }} · {{ owner.gb }} GB · {{ owner.days }} dana</strong
+        ><small>Spremanjem se koristi jedno odobrenje.</small>
+      } @else {
+        <label
+          >Rok galerije
+          <select [value]="retentionDays" (change)="retentionDays = +$any($event.target).value">
+            <option value="30">30 dana</option>
+            <option value="60">60 dana</option>
+            <option value="90">90 dana</option>
+          </select>
+        </label>
+        <small
+          >Rok se računa od datuma događaja (ili od kreiranja ako datum nije postavljen). Prostor: 5
+          GB.</small
+        >
+      }
       <small>
         Sigurnosni link se generira automatski nakon spremanja — nije ga moguće ručno postaviti.
       </small>
       <app-event-options #settings [o]="options" />
+      @if (error) {
+        <p role="alert">{{ error }}</p>
+      }
       <div class="modal-actions">
         <button
           class="primary"

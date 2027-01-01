@@ -133,6 +133,8 @@ export class PhotoFoldersComponent implements OnChanges {
   styles: [hostStyle],
 })
 export class NewEventModalComponent {
+  @Input() owner: import('../../core/models').Organizer | null = null;
+  @Input() error = '';
   @Input() saving = false;
   @Output() dismissed = new EventEmitter<void>();
   @Output() create = new EventEmitter<EventPayload>();
@@ -188,7 +190,7 @@ export class EditEventModalComponent implements OnChanges {
       payload: {
         name: this.name.trim(),
         eventDate: this.eventDate || null,
-        retentionDays: this.retentionDays,
+        retentionDays: this.event.managedPackage ? undefined : this.retentionDays,
         options: this.options,
       },
     });

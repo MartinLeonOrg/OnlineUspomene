@@ -45,7 +45,19 @@ def api(route):
     if p.startswith('/events/new-test/heart/'):return fulfill(route,dict(hearts=1))
     if p.startswith('/events/new-test/original/'):return fulfill(route,png,content_type='application/octet-stream')
     if p=='/admin/logout':return fulfill(route,{})
-    if p=='/admin/organizers':return fulfill(route,[dict(id=1,email='test@example.org',state='approved' if approved else 'waiting')])
+    if p=='/account/google':
+        assert route.request.post_data_json['dashboard']
+        return fulfill(route,dict(role='admin',token='test-token'))
+    if p=='/admin/organizers/1/package':
+        data=route.request.post_data_json
+        assert data['priceCents']==1399 and data['days']==60 and data['gb']==10 and data['paid']
+        customer.update(data,paidAt=100,revision='a')
+        return fulfill(route,dict(ok=True))
+    if p=='/admin/organizers/1/events':
+        assert approved and route.request.post_data_json['name']=='Rođendan'
+        customer.update(eventId=42,eventName='Rođendan')
+        return fulfill(route,dict(id=42))
+    if p=='/admin/organizers':return fulfill(route,[dict(id=1,email='test@example.org',**customer,state='active' if customer['eventId'] else 'approved' if approved else 'waiting')])
     if p.startswith('/admin/organizers/1/'):
         approved=p.endswith('/approve')
         return fulfill(route,{})
@@ -108,6 +120,7 @@ with sync_playwright() as p:
     page.route('https://mock-r2.test/**',r2)
     page.route('https://fonts.googleapis.com/**',lambda r:r.fulfill(status=200,body='',content_type='text/css'))
     approved=False
+    customer=dict(plan='custom',priceCents=None,paidAt=None,days=30,gb=5,note='',revision='',eventId=None,extraDays=0,usedBytes=0)
     page.route('https://accounts.google.com/gsi/client',lambda r:r.fulfill(content_type='application/javascript',body='''window.google={accounts:{id:{initialize(o){this.opts=o},renderButton(el){let b=document.createElement("button");b.textContent="Test Google";b.onclick=()=>this.opts.callback({credential:"mock"});el.append(b)}}}}'''))
     page.goto(base+'/admin')
     page.get_by_text('Test Google').click()
@@ -130,6 +143,24 @@ with sync_playwright() as p:
     expect(page.get_by_role('heading',name='Dashboard')).to_be_visible()
     page.get_by_role('button',name='Odjava').click()
     expect(page.get_by_text('Test Google')).to_be_visible()
+    page.goto(base+'/dashboard')
+    page.get_by_text('Test Google').click()
+    expect(page).to_have_url(base+'/admin')
+    page.get_by_role('button',name='Korisnici').click()
+    page.set_viewport_size(dict(width=375,height=800))
+    page.get_by_role('button',name='Paket',exact=True).click()
+    page.locator('[name=plan]').select_option('standard')
+    page.locator('[name=days]').select_option(label='60 dana')
+    page.locator('[name=paid]').select_option(label='Plaćeno')
+    page.locator('[name=note]').fill('Interno')
+    assert page.evaluate('document.querySelector("dialog").scrollWidth<=document.querySelector("dialog").clientWidth')
+    page.get_by_role('button',name='Spremi paket').click()
+    expect(page.get_by_text('Paket je spremljen',exact=False)).to_be_visible()
+    page.get_by_role('button',name='Odobri događaj').click()
+    page.get_by_role('button',name='Kreiraj za korisnika').click()
+    page.get_by_label('Naziv',exact=True).fill('Rođendan')
+    page.get_by_role('button',name='Spremi',exact=True).click()
+    expect(page.get_by_text('Događaj je kreiran',exact=False)).to_be_visible()
     assert not errors,errors
     print('PASS Google mock + approve + revoke + logout')
     browser.close()

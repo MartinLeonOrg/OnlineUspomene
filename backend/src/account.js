@@ -29,7 +29,7 @@ export async function account(req, env, path, reply, handlers) {
       path === '/account/admin-nonce')
   ) {
     const admin = path !== '/account/google';
-    if (!env.GOOGLE_CLIENT_ID || (admin && !env.ADMIN_GOOGLE_SUB))
+    if (!env.GOOGLE_CLIENT_ID || (path === '/account/admin-google' && !env.ADMIN_GOOGLE_SUB))
       return fail('Prijava nije konfigurirana.', 503);
     const ip = await hash(req.headers.get('CF-Connecting-IP') || 'local');
     await db.batch(
@@ -56,7 +56,7 @@ export async function account(req, env, path, reply, handlers) {
       return fail('Neispravna Google potvrda.', 401);
     }
     const token = secret();
-    if (admin) {
+    if (admin || (body.dashboard === true && google.googleId === env.ADMIN_GOOGLE_SUB)) {
       if (google.googleId !== env.ADMIN_GOOGLE_SUB || typeof google.nonce !== 'string')
         return fail('Nemate administratorske ovlasti.', 403);
       const used = await db
@@ -68,7 +68,7 @@ export async function account(req, env, path, reply, handlers) {
         .prepare('INSERT INTO admin_sessions VALUES (?,?,unixepoch()+3600)')
         .bind(await hash(token), google.googleId)
         .run();
-      return reply(req, { token });
+      return reply(req, { token, role: 'admin' });
     }
     // Only a verified Gmail address may claim a matching unlinked organizer.
     // The verified subject remains the sole key for issuing a session.
@@ -197,7 +197,7 @@ export async function account(req, env, path, reply, handlers) {
   }
   const user = await db
     .prepare(
-      "SELECT o.id,o.email,EXISTS(SELECT 1 FROM event_permissions WHERE organizer_id=o.id AND state='approved') AS approved FROM organizer_sessions s JOIN organizers o ON s.organizer_id=o.id WHERE s.digest=? AND s.expires>unixepoch()"
+      "SELECT o.id,o.email,o.package_gb,o.package_days,EXISTS(SELECT 1 FROM event_permissions WHERE organizer_id=o.id AND state='approved') AS approved FROM organizer_sessions s JOIN organizers o ON s.organizer_id=o.id WHERE s.digest=? AND s.expires>unixepoch()"
     )
     .bind(key)
     .first();
@@ -212,6 +212,8 @@ export async function account(req, env, path, reply, handlers) {
       .first();
     return reply(req, {
       email: user.email,
+      packageGb: user.package_gb,
+      packageDays: user.package_days,
       canCreate: !row && !!user.approved,
       event: row ? handlers.mapEventRow(row) : null,
     });

@@ -79,6 +79,7 @@ try {
     'migrations/0005_google_auth.sql',
     'migrations/0006_guests.sql',
     'migrations/0007_admin_approvals.sql',
+    'migrations/0008_packages.sql',
   ]) {
     const sql = (await readFile(join(root, file), 'utf8')).replace(/^\s*--.*$/gm, '');
     for (const stmt of sql
@@ -658,6 +659,123 @@ try {
   await db.prepare('UPDATE login_codes SET expires=0').run();
   assert.equal((await call('/account/verify', expiredCode)).status, 400);
   check('expired codes and failed attempt limit', () => assert.ok(expiredCode.challenge));
+  await db.prepare('DELETE FROM login_limits').run();
+  const single = await call('/account/admin-nonce', {});
+  const auth = { credential: await sign('admin', single.nonce), dashboard: true };
+  const privileged = await call('/account/google', auth);
+  assert.equal(privileged.role, 'admin');
+  assert.equal((await call('/admin/organizers', undefined, privileged.token)).status, 200);
+  assert.equal((await call('/account/me', undefined, privileged.token)).status, 401);
+  assert.equal((await call('/account/google', auth)).status, 401);
+  const buyer = await call('/account/google', {
+    credential: await sign('buyer', 'test'),
+    dashboard: true,
+    role: 'admin',
+  });
+  assert.equal((await call('/admin/organizers', undefined, buyer.token)).status, 401);
+  check('dashboard Google session and nonce replay', () => assert.equal(buyer.status, 200));
+  const readBuyer = async () =>
+    Object.values(await call('/admin/organizers', undefined, adminToken)).find(
+      (u) => u.email === 'buyer@gmail.com'
+    );
+  const customer = await readBuyer();
+  const base = '/admin/organizers/' + customer.id;
+  const pack = {
+    plan: 'standard',
+    gb: 10,
+    days: 60,
+    paid: true,
+    priceCents: 1399,
+    extraDays: 0,
+    note: 'internal-only',
+    revision: '',
+    eventId: null,
+  };
+  const update = (body, token = adminToken) => call(base + '/package', body, token);
+  assert.equal((await update(pack, buyer.token)).status, 401);
+  for (const bad of [
+    { days: 0 },
+    { priceCents: 1.5 },
+    { gb: 100 },
+    { extraDays: 30 },
+    { note: 'z'.repeat(1001) },
+  ])
+    assert.equal((await update({ ...pack, ...bad })).status, 400);
+  assert.equal((await update(pack)).status, 200);
+  assert.equal((await update(pack)).status, 409);
+  assert.ok((await readBuyer()).paidAt);
+  const info = await call('/account/me', undefined, buyer.token);
+  assert.equal(info.canCreate, false);
+  assert.equal(info.packageGb, 10);
+  assert.ok(!JSON.stringify(info).includes('internal-only'));
+  const details = { name: 'Package test', eventDate: '2032-01-01', retentionDays: 90 };
+  assert.equal((await call(base + '/events', details, adminToken)).status, 403);
+  assert.equal((await call(base + '/approve', {}, adminToken)).status, 200);
+  assert.equal((await call(base + '/events', details, buyer.token)).status, 401);
+  const createdFor = await call(base + '/events', details, adminToken);
+  assert.equal(createdFor.status, 201);
+  assert.equal(createdFor.retentionDays, 60);
+  assert.equal(createdFor.storageLimitBytes, 10 * 1024 ** 3);
+  assert.equal((await call('/account/me', undefined, buyer.token)).event.id, createdFor.id);
+  assert.equal((await call('/account/events', details, buyer.token)).status, 409);
+  assert.equal(
+    (await call('/account/events/' + createdFor.id, { eventDate: '2033-01-01' }, buyer.token))
+      .status,
+    403
+  );
+  const current = await readBuyer();
+  assert.equal(current.expiresAt, '2032-03-01 00:00:00');
+  const change = {
+    ...pack,
+    eventId: current.eventId,
+    revision: current.revision,
+    gb: 20,
+    extraDays: 30,
+  };
+  assert.equal((await update(change)).status, 200);
+  assert.equal((await readBuyer()).expiresAt, '2032-03-31 00:00:00');
+  const after = (await call('/account/me', undefined, buyer.token)).event;
+  assert.equal(after.retentionDays, 90);
+  assert.equal(after.storageLimitBytes, 20 * 1024 ** 3);
+  const guest = await call('/events/' + after.slug);
+  assert.equal(guest.retentionDays, 90);
+  assert.ok(!JSON.stringify(guest).includes('internal-only'));
+  check('package validation, admin creation, quota, extension and privacy', () =>
+    assert.equal(guest.status, 200)
+  );
+  await db
+    .prepare(
+      "INSERT INTO photos(event_id,r2_key,content_type,file_size) VALUES (?,'large/test','image/jpeg',?)"
+    )
+    .bind(after.id, 6 * 1024 ** 3)
+    .run();
+  const version = (await readBuyer()).revision;
+  assert.equal((await update({ ...change, gb: 5, revision: version })).status, 409);
+  assert.equal((await readBuyer()).gb, 20);
+  await db
+    .prepare("UPDATE events SET event_date=date('now','-75 days') WHERE id=?")
+    .bind(after.id)
+    .run();
+  assert.equal((await call('/events/' + after.slug)).active, true);
+  assert.equal((await update({ ...change, extraDays: 0, revision: version })).status, 200);
+  assert.equal((await call('/events/' + after.slug)).active, false);
+  assert.equal((await post(after.slug)).status, 403);
+  const own = await call('/account/google', {
+    credential: await sign('own', 'test'),
+    dashboard: true,
+  });
+  const owner = Object.values(await call('/admin/organizers', undefined, adminToken)).find(
+    (u) => u.email === 'own@gmail.com'
+  );
+  const rootPath = '/admin/organizers/' + owner.id;
+  assert.equal((await call(rootPath + '/package', pack, adminToken)).status, 200);
+  assert.equal((await call(rootPath + '/approve', {}, adminToken)).status, 200);
+  const ownEvent = await call('/account/events', { ...details, gb: 20, extraDays: 90 }, own.token);
+  assert.equal(ownEvent.retentionDays, 60);
+  assert.equal(ownEvent.storageLimitBytes, 10 * 1024 ** 3);
+  check('owner package enforcement, downgrade guard and gallery expiration', () =>
+    assert.equal(ownEvent.status, 201)
+  );
   assert.equal((await call('/admin/logout', {}, adminToken)).status, 200);
   assert.equal((await call('/admin/organizers', undefined, adminToken)).status, 401);
   console.log('All backend upload integration tests passed.');

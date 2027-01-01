@@ -1,0 +1,114 @@
+<dialog
+  #modal
+  aria-labelledby="planTitle"
+  (cancel)="$event.preventDefault(); !busy && cancelled.emit()"
+>
+  <form (ngSubmit)="save()" ngNativeValidate>
+    <header>
+      <div>
+        <small>ReMoment · Korisnici</small>
+        <h2 id="planTitle">Paket i uplata</h2>
+      </div>
+      <button type="button" aria-label="Zatvori" [disabled]="busy" (click)="cancelled.emit()">
+        ×
+      </button>
+    </header>
+    <p>
+      {{ user.email }}
+      @if (user.eventName) {
+        · {{ user.eventName }}
+      }
+    </p>
+    @if (user.paidAt) {
+      <p>Uplata evidentirana {{ paymentDate }}</p>
+    }
+    <fieldset [disabled]="busy">
+      <label class="wide"
+        >Paket<select name="plan" [ngModel]="draft.plan" (ngModelChange)="choose($event)">
+          <option value="custom">Po dogovoru</option>
+          <option value="basic">Osnovni</option>
+          <option value="standard">Standard</option>
+          <option value="premium">Premium</option>
+        </select></label
+      >
+      <label
+        >Cijena (€)<input
+          name="price"
+          type="number"
+          step="0.01"
+          min="0"
+          max="999999.99"
+          [required]="paid"
+          [(ngModel)]="price"
+      /></label>
+      <label
+        >Uplata<select name="paid" [(ngModel)]="paid">
+          <option [ngValue]="false">Neplaćeno</option>
+          <option [ngValue]="true">Plaćeno</option>
+        </select></label
+      >
+      <label
+        >Prostor<select name="gb" [(ngModel)]="draft.gb">
+          @for (g of [5, 10, 20]; track g) {
+            <option [ngValue]="g">{{ g }} GB</option>
+          }
+        </select></label
+      >
+      <label
+        >Trajanje<select name="days" [(ngModel)]="draft.days">
+          @if (!user.days) {
+            <option [ngValue]="0">Bez roka</option>
+          }
+          @for (d of [30, 60, 90]; track d) {
+            <option [ngValue]="d">{{ d }} dana</option>
+          }
+        </select></label
+      >
+      @if (user.eventId) {
+        <div class="wide info">
+          Zauzeto {{ (user.usedBytes / 1073741824).toFixed(2) }} GB
+          @if (user.usedBytes > draft.gb * 1073741824) {
+            <p role="alert">Odaberi veći prostor.</p>
+          }
+          @if (draft.days) {
+            <label
+              >Ukupno dodatnih dana<input
+                name="extra"
+                type="number"
+                min="0"
+                max="3650"
+                required
+                [(ngModel)]="draft.extraDays"
+            /></label>
+            <button type="button" (click)="draft.extraDays = draft.extraDays + 30">
+              + 30 dana
+            </button>
+            @if (expiry) {
+              <p>Galerija istječe {{ expiry }}</p>
+            } @else {
+              <p>Rok teče od datuma događaja ili kreiranja.</p>
+            }
+          }
+        </div>
+      }
+      <label class="wide"
+        >Interna napomena<textarea
+          name="note"
+          rows="3"
+          maxlength="1000"
+          [(ngModel)]="draft.note"
+        ></textarea>
+      </label>
+    </fieldset>
+    <p>Uplata je ručna evidencija. Odobrenje se daje zasebno.</p>
+    @if (error) {
+      <p role="alert">{{ error }}</p>
+    }
+    <footer>
+      <button type="button" [disabled]="busy" (click)="cancelled.emit()">Odustani</button>
+      <button class="save" [disabled]="busy || user.usedBytes > draft.gb * 1073741824">
+        {{ busy ? 'Spremam…' : 'Spremi paket' }}
+      </button>
+    </footer>
+  </form>
+</dialog>

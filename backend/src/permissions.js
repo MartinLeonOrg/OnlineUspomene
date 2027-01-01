@@ -1,3 +1,4 @@
+import { savePackage } from './packages.js';
 export async function digest(text) {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return Array.from(new Uint8Array(bytes), (x) => x.toString(16).padStart(2, '0')).join('');
@@ -20,7 +21,14 @@ export async function permissions(req, db, path, admin, reply) {
   if (path === '/admin/organizers' && req.method === 'GET') {
     const rows = await db
       .prepare(
-        `SELECT o.id,o.email,e.name AS eventName,CASE WHEN e.id IS NOT NULL THEN 'active'
+        `SELECT o.id,o.email,e.name AS eventName,e.id AS eventId,o.plan_name AS plan,
+ o.price_cents AS priceCents,o.paid_at AS paidAt,o.admin_note AS note,o.package_revision AS revision,
+ COALESCE(e.storage_limit_bytes/1073741824.0,o.package_gb) AS gb,
+ COALESCE(e.plan_days,e.retention_days,o.package_days) AS days,COALESCE(e.extra_days,0) AS extraDays,
+ COALESCE((SELECT SUM(file_size) FROM photos WHERE event_id=e.id),0) AS usedBytes,
+ CASE WHEN COALESCE(e.plan_days,e.retention_days)>0 THEN
+ datetime(COALESCE(e.event_date,e.created_at),'+'||(COALESCE(e.plan_days,e.retention_days)+e.extra_days)||' days') END AS expiresAt,
+ CASE WHEN e.id IS NOT NULL THEN 'active'
  WHEN p.state='approved' THEN 'approved' ELSE 'waiting' END AS state
  FROM organizers o LEFT JOIN event_permissions p ON o.id=p.organizer_id LEFT JOIN events e ON e.owner_id=o.id
  ORDER BY o.id DESC`
@@ -28,6 +36,8 @@ export async function permissions(req, db, path, admin, reply) {
       .all();
     return reply(req, rows.results);
   }
+  const pack = path.match(/^\/admin\/organizers\/(\d+)\/package$/);
+  if (pack && req.method === 'POST') return savePackage(req, db, Number(pack[1]), reply);
   const edit = path.match(/^\/admin\/organizers\/(\d+)\/(approve|revoke)$/);
   if (!edit || req.method !== 'POST') return null;
   const state = edit[2] === 'approve' ? 'approved' : 'revoked';

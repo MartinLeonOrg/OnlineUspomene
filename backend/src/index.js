@@ -1,7 +1,7 @@
 import { adminSession, permissions } from './permissions.js';
 import { account } from './account.js';
 import { options, interaction } from './options.js';
-import { uploadPhoto, AVAILABLE, isAvailable, mediaKind } from './upload.js';
+import { uploadPhoto, DAYS, AVAILABLE, isAvailable, mediaKind } from './upload.js';
 
 const ALLOWED_ORIGINS = [
   'http://localhost:5173',
@@ -43,6 +43,13 @@ export default {
           jsonResponse
         );
         if (response) return response;
+        const forOwner = url.pathname.match(/^\/admin\/organizers\/(\d+)\/events$/);
+        if (forOwner && request.method === 'POST') {
+          const id = Number(forOwner[1]);
+          if (!Number.isSafeInteger(id) || id < 1)
+            return jsonResponse(request, { error: 'Neispravan korisnik.' }, 400);
+          return await adminCreateEvent(request, env, id);
+        }
         const adminEventActivateMatch = url.pathname.match(/^\/admin\/events\/([^/]+)\/activate$/);
         const adminEventDeactivateMatch = url.pathname.match(
           /^\/admin\/events\/([^/]+)\/deactivate$/
@@ -309,7 +316,7 @@ async function getEvent(request, env, slug) {
         slug,
         name,
         event_date,
-        options_json,is_active, retention_days, storage_limit_bytes, (${AVAILABLE}) AS available
+        options_json,is_active, ${DAYS} AS retention_days, storage_limit_bytes, (${AVAILABLE}) AS available
       FROM events
       WHERE slug = ?
       LIMIT 1
@@ -504,8 +511,8 @@ async function adminCreateEvent(request, env, owner = null) {
   if (!settings)
     return jsonResponse(request, { error: 'Provjerite postavke događaja i izazove.' }, 400);
   const retention = owner ? 30 : (body.retentionDays ?? 30);
-  if (![30, 90].includes(retention) || !validDate(body.eventDate)) {
-    return jsonResponse(request, { error: 'Odaberite 30 ili 90 dana te ispravan datum.' }, 400);
+  if (![30, 60, 90].includes(retention) || !validDate(body.eventDate)) {
+    return jsonResponse(request, { error: 'Odaberite 30, 60 ili 90 dana te ispravan datum.' }, 400);
   }
   const slug = !owner && body.slug ? slugify(body.slug) : generateSlug();
   if (!slug) return jsonResponse(request, { error: 'Neispravan slug.' }, 400);
@@ -528,8 +535,9 @@ async function adminCreateEvent(request, env, owner = null) {
   const result = await persistSettings(env, settings, null, async (json) => {
     const insert = db
       .prepare(
-        `INSERT INTO events(slug,name,event_date,is_active,retention_days,options_json,owner_id${tokenColumn})
-    SELECT ?,?,?,?,?,?,?${tokenValue}
+        `INSERT INTO events(slug,name,event_date,is_active,retention_days,options_json,owner_id,plan_days,storage_limit_bytes${tokenColumn})
+    SELECT ?,?,?,?,?,?,?,COALESCE((SELECT package_days FROM organizers WHERE id=?),?),
+    COALESCE((SELECT package_gb*1073741824 FROM organizers WHERE id=?),5368709120)${tokenValue}
     WHERE ? IS NULL OR EXISTS (SELECT 1 FROM event_permissions WHERE organizer_id=? AND state='approved')
     ON CONFLICT(owner_id) DO NOTHING`
       )
@@ -538,8 +546,11 @@ async function adminCreateEvent(request, env, owner = null) {
         body.name.trim(),
         body.eventDate || null,
         !owner && body.isActive === false ? 0 : 1,
-        retention,
+        retention === 60 ? 30 : retention,
         json,
+        owner,
+        owner,
+        retention,
         owner,
         owner,
         owner
@@ -593,16 +604,24 @@ async function adminUpdateEvent(request, env, id, owner = null) {
     fields.push('name = ?');
     values.push(body.name.trim());
   }
-  if (body.eventDate !== undefined) {
+  if (owner && body.eventDate !== undefined) {
+    const original = await env.online_uspomene_db
+      .prepare('SELECT event_date FROM events WHERE id=? AND owner_id=?')
+      .bind(id, owner)
+      .first();
+    if (original && (body.eventDate || null) !== original.event_date)
+      return jsonResponse(request, { error: 'Za promjenu datuma javite se administratoru.' }, 403);
+  }
+  if (!owner && body.eventDate !== undefined) {
     if (!validDate(body.eventDate))
       return jsonResponse(request, { error: 'Neispravan datum.' }, 400);
     fields.push('event_date = ?');
     values.push(body.eventDate || null);
   }
   if (!owner && body.retentionDays !== undefined) {
-    if (![0, 30, 90].includes(body.retentionDays))
+    if (![0, 30, 60, 90].includes(body.retentionDays))
       return jsonResponse(request, { error: 'Neispravan rok galerije.' }, 400);
-    fields.push('retention_days = ?');
+    fields.push('plan_days = CASE WHEN owner_id IS NULL THEN ? ELSE plan_days END');
     values.push(body.retentionDays);
   }
 
@@ -948,7 +967,8 @@ function mapEventRow(row) {
     pendingPhotos: row.pending_photos ?? 0,
     guestCount: row.guest_count ?? 0,
     createdAt: row.created_at,
-    retentionDays: row.retention_days,
+    managedPackage: row.owner_id != null,
+    retentionDays: (row.plan_days ?? row.retention_days) + (row.extra_days || 0),
     storageLimitBytes: row.storage_limit_bytes,
   };
 }

@@ -12,7 +12,25 @@ export interface PublicEvent {
   storageLimitBytes?: number;
 }
 
+export interface Organizer {
+  id: number;
+  email: string;
+  eventName: string | null;
+  eventId: number | null;
+  state: string;
+  plan: string;
+  priceCents: number | null;
+  paidAt: number | null;
+  note: string;
+  revision: string;
+  gb: number;
+  days: number;
+  extraDays: number;
+  usedBytes: number;
+  expiresAt: string | null;
+}
 export interface EventSummary {
+  managedPackage?: boolean;
   options?: EventOptions;
   id: number;
   slug: string;

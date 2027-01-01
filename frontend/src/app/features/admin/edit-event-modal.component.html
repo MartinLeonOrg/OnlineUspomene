@@ -34,18 +34,23 @@
         Datum
         <input type="date" [value]="eventDate" (input)="eventDate = $any($event.target).value" />
       </label>
-      <label
-        >Rok galerije
-        <select [value]="retentionDays" (change)="retentionDays = +$any($event.target).value">
-          <option value="0">Bez automatskog isteka (postojeći / demo)</option>
-          <option value="30">30 dana</option>
-          <option value="90">90 dana</option>
-        </select>
-      </label>
-      <small
-        >Rok se računa od datuma događaja (ili od kreiranja ako datum nije postavljen). Prostor: 5
-        GB.</small
-      >
+      @if (event.managedPackage) {
+        <small>Prostor i rok uređuju se u izborniku Korisnici → Paket.</small>
+      } @else {
+        <label
+          >Rok galerije
+          <select [value]="retentionDays" (change)="retentionDays = +$any($event.target).value">
+            <option value="0">Bez automatskog isteka (postojeći / demo)</option>
+            <option value="30">30 dana</option>
+            <option value="60">60 dana</option>
+            <option value="90">90 dana</option>
+          </select>
+        </label>
+        <small
+          >Rok se računa od datuma događaja (ili od kreiranja ako datum nije postavljen). Prostor: 5
+          GB.</small
+        >
+      }
 
       <app-event-options #settings [o]="options" />
       <div class="edit-event-link">

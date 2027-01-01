@@ -334,3 +334,25 @@
     width: 15px;
   }
 }
+.sheet article.customer {
+  flex-wrap: wrap;
+}
+.sheet article.customer div {
+  flex: 1 1 270px;
+}
+.sheet article.customer button {
+  min-height: 42px;
+}
+.sheet small span {
+  color: #8e4829;
+  font-weight: 600;
+}
+.sheet small .paid {
+  color: #216743;
+}
+.saved {
+  padding: 14px;
+  background: #e3efe4;
+  border-radius: 12px;
+  margin-bottom: 12px;
+}
