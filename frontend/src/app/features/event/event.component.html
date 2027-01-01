@@ -85,6 +85,9 @@
       >
         <div
           class="guest-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="guest-title"
           style="
             width: 100%;
             max-width: 400px;
@@ -96,6 +99,15 @@
           "
           [ngStyle]="{ background: PALETTE.pearl }"
         >
+          @if (o.cover) {
+            <img
+              class="welcome-cover"
+              [src]="o.cover"
+              alt=""
+              referrerpolicy="no-referrer"
+              (error)="$any($event.target).hidden = true"
+            />
+          }
           <div
             style="
               font-size: 12px;
@@ -105,16 +117,20 @@
             "
             [ngStyle]="{ color: PALETTE.gold }"
           >
-            Dobrodošli
+            ✦ Dobrodošli
           </div>
 
           <div
+            id="guest-title"
             class="guest-heading"
             style="font-size: 32px; font-style: italic; margin-bottom: 10px"
           >
-            Drago nam je što ste ovdje ♡
+            {{ displayNames }}
           </div>
 
+          @if (o.welcome) {
+            <p class="welcome-note">{{ o.welcome }}</p>
+          }
           <p
             style="font-size: 15px; line-height: 1.6; color: var(--text-soft); margin-bottom: 26px"
           >
