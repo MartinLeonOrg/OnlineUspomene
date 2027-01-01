@@ -776,6 +776,34 @@ try {
   check('owner package enforcement, downgrade guard and gallery expiration', () =>
     assert.equal(ownEvent.status, 201)
   );
+  const archive = '/account/events/' + ownEvent.id + '/archive';
+  const uploaded = await post(ownEvent.slug);
+  assert.equal(uploaded.status, 201);
+  const original = archive + '/' + uploaded.data.id;
+  assert.equal((await call(archive)).status, 401);
+  assert.equal((await call(original, undefined, buyer.token)).status, 404);
+  assert.equal(
+    (await call('/account/events/' + after.id + '/archive', undefined, buyer.token)).status,
+    404
+  );
+  const report = (await call('/account/me', undefined, own.token)).event;
+  assert.equal(report.usedBytes, png.length);
+  assert.equal(report.available, true);
+  assert.equal(report.expiresAt, '2032-03-01T00:00:00Z');
+  const files = (await call(archive, undefined, own.token)).items;
+  assert.equal(files.length, 1);
+  assert.equal(files[0].mime, 'image/png');
+  const download = await mf.dispatchFetch(url + original, {
+    headers: { Authorization: 'Bearer ' + own.token },
+  });
+  assert.equal(download.status, 200);
+  assert.deepEqual(Buffer.from(await download.arrayBuffer()), png);
+  await db.prepare("UPDATE photos SET status='rejected' WHERE id=?").bind(uploaded.data.id).run();
+  assert.equal((await call(original, undefined, own.token)).status, 404);
+  assert.equal((await call(archive, undefined, own.token)).items.length, 0);
+  check('owner-only archive, usage, expiry and rejected media', () =>
+    assert.equal(report.totalPhotos, 1)
+  );
   assert.equal((await call('/admin/logout', {}, adminToken)).status, 200);
   assert.equal((await call('/admin/organizers', undefined, adminToken)).status, 401);
   console.log('All backend upload integration tests passed.');

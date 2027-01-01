@@ -1,3 +1,4 @@
+import { AVAILABLE, DAYS } from './upload.js';
 import { verifyGoogleToken } from './google-auth.js';
 import { digest as hash } from './permissions.js';
 const secret = () => crypto.randomUUID() + crypto.randomUUID();
@@ -202,10 +203,50 @@ export async function account(req, env, path, reply, handlers) {
     .bind(key)
     .first();
   if (!user) return reject();
+  const archive = path.match(/^\/account\/events\/(\d+)\/archive(?:\/(\d+))?$/);
+  if (req.method === 'GET' && archive) {
+    const event = await db
+      .prepare(`SELECT id FROM events WHERE id=? AND owner_id=? AND (${AVAILABLE})`)
+      .bind(Number(archive[1]), user.id)
+      .first();
+    if (!event) return fail('Događaj nije dostupan.', 404);
+    const visible = "event_id=? AND upload_state='ready' AND status!='rejected'";
+    if (!archive[2]) {
+      const cursor = Number(new URL(req.url).searchParams.get('after') || 0);
+      if (!Number.isSafeInteger(cursor) || cursor < 0) return fail('Neispravan nastavak popisa.');
+      const rows = await db
+        .prepare(
+          'SELECT id,content_type AS mime,file_size AS bytes FROM photos WHERE ' +
+            visible +
+            ' AND id>? ORDER BY id LIMIT 500'
+        )
+        .bind(event.id, cursor)
+        .all();
+      return reply(req, { items: rows.results });
+    }
+    const file = await db
+      .prepare('SELECT r2_key FROM photos WHERE ' + visible + ' AND id=?')
+      .bind(event.id, Number(archive[2]))
+      .first();
+    const obj = file && (await env.PHOTOS.get(file.r2_key));
+    if (!obj) return fail('Datoteka nije dostupna.', 404);
+    return new Response(obj.body, {
+      headers: {
+        ...handlers.getCorsHeaders(req),
+        'Content-Type': 'application/octet-stream',
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  }
   if (req.method === 'GET' && path === '/account/me') {
     const row = await db
       .prepare(
-        `SELECT e.*, (SELECT count(*) FROM photos WHERE event_id=e.id AND upload_state='ready') total_photos,
+        `SELECT e.*, (${AVAILABLE}) AS available,
+ CASE WHEN ${DAYS}>0 THEN strftime('%Y-%m-%dT%H:%M:%SZ',COALESCE(event_date,created_at),'+'||${DAYS}||' days') END AS expires_at,
+ (SELECT COALESCE(SUM(file_size),0) FROM photos WHERE event_id=e.id) used_bytes,
+ EXISTS(SELECT 1 FROM photos WHERE event_id=e.id AND (file_size IS NULL OR file_size<=0)) unknown_size,
+ (SELECT count(*) FROM photos WHERE event_id=e.id AND upload_state='ready' AND status!='rejected') total_photos,
   (SELECT count(*) FROM guests WHERE event_id=e.id) guest_count FROM events e WHERE owner_id=?`
       )
       .bind(user.id)
@@ -215,7 +256,15 @@ export async function account(req, env, path, reply, handlers) {
       packageGb: user.package_gb,
       packageDays: user.package_days,
       canCreate: !row && !!user.approved,
-      event: row ? handlers.mapEventRow(row) : null,
+      event: row
+        ? {
+            ...handlers.mapEventRow(row),
+            available: !!row.available,
+            expiresAt: row.expires_at,
+            usedBytes: row.used_bytes,
+            unknownSize: !!row.unknown_size,
+          }
+        : null,
     });
   }
   if (post && path === '/account/events') {

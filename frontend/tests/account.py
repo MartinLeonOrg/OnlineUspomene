@@ -2,7 +2,7 @@ from playwright.sync_api import sync_playwright, expect
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from threading import Thread
 from pathlib import Path
-import os
+import os, zipfile
 
 root=Path(__file__).resolve().parents[1] / 'dist/online-uspomene/browser'
 assert (root/'index.html').exists(), 'Prvo pokrenite npm run build.'
@@ -17,6 +17,7 @@ Thread(target=server.serve_forever,daemon=True).start()
 base=f'http://127.0.0.1:{server.server_port}'
 event=None
 approved=False
+multipart=False
 def api(route):
     global event
     request=route.request
@@ -27,8 +28,12 @@ def api(route):
     elif path=='verify': data={'token':'test-token'}
     else:
         assert request.headers.get('authorization')=='Bearer test-token'
-        if path.startswith('events'):
-            event=dict(id=42,slug='test',isActive=True,totalPhotos=0,guestCount=0,storageLimitBytes=5368709120,retentionDays=30,**request.post_data_json)
+        if path.startswith('events/42/archive?'):
+            data={'items':[dict(id=i,mime=m,bytes=80000000 if multipart else 3) for i,m in enumerate(['image/jpeg','audio/webm','video/mp4'],1)]}
+        elif path.startswith('events/42/archive/'):
+            return route.fulfill(body=b'abc',headers={'Access-Control-Allow-Origin':'*'})
+        elif path.startswith('events'):
+            event=dict(id=42,slug='test',isActive=True,totalPhotos=3,guestCount=8,usedBytes=1572864,available=True,expiresAt="2030-11-09T00:00:00Z",storageLimitBytes=5368709120,retentionDays=30,**request.post_data_json)
             data=event
         elif path=='me': data=dict(email='test@example.com',event=event,canCreate=approved)
         else:
@@ -86,6 +91,21 @@ with sync_playwright() as p:
     click('Spremi promjene')
     expect(page.locator('h1')).to_have_text('Ana & Ivan')
     assert event['options']['book']
+    expect(page.get_by_text('1,5 MB od 5 GB')).to_be_visible()
+    fits()
+    with page.expect_download() as result:
+        click('Preuzmi uspomene')
+    with zipfile.ZipFile(result.value.path()) as archive:
+        assert archive.namelist()==['uspomena-1.jpg','uspomena-2.webm','uspomena-3.mp4']
+        assert archive.testzip() is None
+    multipart=True
+    click('Preuzmi uspomene')
+    expect(page.get_by_role('button',name='ZIP 3 / 3')).to_be_visible()
+    fits()
+    event['available']=False
+    click('Osvježi ↻')
+    expect(page.get_by_text('Galerija je istekla',exact=False)).to_be_visible()
+    expect(page.get_by_role('button',name='Preuzmi uspomene')).to_have_count(0)
     click('Odjava')
     expect(page.locator('[name=email]')).to_be_visible()
     print('PASS account flow, QR, refresh, settings and logout')

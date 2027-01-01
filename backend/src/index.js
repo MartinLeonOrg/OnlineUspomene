@@ -25,6 +25,7 @@ export default {
           adminCreateEvent,
           adminUpdateEvent,
           mapEventRow,
+          getCorsHeaders,
         });
       // -----------------------------------------------------------------
       // ADMIN API — everything under /admin/* requires a Google admin session
