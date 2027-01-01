@@ -129,42 +129,99 @@
             <div>
               <small>Vaš događaj</small>
               <h1>{{ event.name }}</h1>
-              <span
-                >{{ event.eventDate | date: 'dd.MM.yyyy.' }} ·
-                {{ event.isActive ? 'Uključen' : 'Isključen' }}</span
+              <span>
+                @if (event.eventDate) {
+                  {{ event.eventDate | date: 'dd.MM.yyyy.' }} ·
+                }
+                {{
+                  !event.isActive ? 'Isključen' : active ? 'Aktivan' : 'Galerija je istekla'
+                }}</span
               >
             </div>
             <button (click)="edit()" [disabled]="busy">Uredi događaj</button>
           </div>
-          <section>
-            <small>Pregled događaja</small>
-            <div class="pair">
-              <p>
-                <b>{{ event.totalPhotos }}</b>Fotografije i videi
-              </p>
-              <p>
-                <b>{{ event.guestCount }}</b>Na popisu gostiju
-              </p>
-              <p>
-                <b>{{ (event.storageLimitBytes || 0) / 1073741824 }} GB</b>Ukupan prostor
-              </p>
-              <p>
-                <b>{{
-                  event.retentionDays ? event.retentionDays + ' dana' : 'Bez roka'
-                }}</b>Dostupnost galerije
-              </p>
+          <section class="details">
+            <div class="line">
+              <small>Pregled događaja</small
+              ><button class="refresh" [disabled]="busy" (click)="ngOnInit()">Osvježi ↻</button>
             </div>
+            <div class="numbers">
+              <div>
+                <b>{{ event.totalPhotos }}</b
+                >Uspomene
+              </div>
+              <div>
+                <b>{{ event.guestCount }}</b
+                >Na popisu gostiju
+              </div>
+            </div>
+            <div class="line">
+              <strong>Zauzeti prostor</strong>
+              <span>
+                @if (event.usedBytes !== undefined) {
+                  @if (event.unknownSize) {
+                    najmanje
+                  }
+                  {{ size(event.usedBytes) }} od
+                }
+                {{ size(event.storageLimitBytes || 0) }}</span
+              >
+            </div>
+            @if (event.unknownSize) {
+              <p>Za dio datoteka veličina nije poznata.</p>
+            }
+            <div class="line">
+              <strong>{{
+                event.isActive && !active ? 'Galerija istekla' : 'Dostupnost galerije'
+              }}</strong>
+              <span>
+                @if (event.expiresAt) {
+                  {{ event.expiresAt | date: 'dd.MM.yyyy. HH:mm' }}
+                } @else {
+                  {{ event.retentionDays ? event.retentionDays + ' dana' : 'Bez roka' }}
+                }
+              </span>
+            </div>
+            @if (active) {
+              <button class="primary" [disabled]="busy || !event.totalPhotos" (click)="archive()">
+                {{ progress || (groups.length > 1 ? 'Osvježi ZIP popis' : 'Preuzmi uspomene ↓') }}
+              </button>
+              @if (groups.length > 1) {
+                <p>Preuzmi svaki dio zasebno. Svaki ZIP možeš otvoriti samostalno.</p>
+                <div class="volumes">
+                  @for (group of groups; track $index) {
+                    <button [disabled]="busy" (click)="archive($index)">
+                      ZIP {{ $index + 1 }} / {{ groups.length }}
+                    </button>
+                  }
+                </div>
+              } @else {
+                <p>
+                  {{
+                    event.totalPhotos
+                      ? 'Fotografije, videozapisi i glasovne poruke u ZIP formatu.'
+                      : 'Preuzimanje će biti dostupno nakon prve uspomene.'
+                  }}
+                </p>
+              }
+            } @else {
+              <p>Za ponovnu aktivaciju galerije javi se administratoru.</p>
+            }
           </section>
         </div>
-        <section>
+        <section class="invite">
           <small>Pozovite goste</small>
-          @if (qr) {
-            <img [src]="qr" alt="QR kod za goste" /><a [href]="qr" download="ReMoment-QR.png"
-              >Preuzmi QR kod ↓</a
-            >
+          @if (active) {
+            @if (qr) {
+              <img [src]="qr" alt="QR kod za goste" /><a [href]="qr" download="ReMoment-QR.png"
+                >Preuzmi QR kod ↓</a
+              >
+            }
+            <a [href]="link" target="_blank" rel="noopener">Otvori stranicu za goste ↗</a>
+            <button (click)="copy()" [disabled]="busy">Kopiraj poveznicu</button>
+          } @else {
+            <p>Stranica za goste trenutno je zatvorena.</p>
           }
-          <a [href]="link" target="_blank" rel="noopener">Otvori stranicu za goste ↗</a>
-          <button (click)="copy()" [disabled]="busy">Kopiraj poveznicu</button>
         </section>
       </div>
     } @else if (!canCreate) {

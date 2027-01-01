@@ -1,3 +1,4 @@
+import type { ArchiveItem } from './owner-archive';
 import { GoogleButtonComponent } from '../../core/google-button.component';
 import { ApiService } from '../../core/api.service';
 import { Router } from '@angular/router';
@@ -10,6 +11,12 @@ import { EventSummary } from '../../core/models';
 import { eventOptions } from '../../core/event-options';
 import { EventOptionsComponent } from '../admin/event-options.component';
 
+type Overview = EventSummary & {
+  usedBytes?: number;
+  unknownSize?: boolean;
+  available?: boolean;
+  expiresAt?: string | null;
+};
 const key = 'remoment.account';
 @Component({
   selector: 'app-account',
@@ -57,7 +64,7 @@ export class AccountComponent implements OnInit {
   busy = false;
   error = '';
   notice = '';
-  event: EventSummary | null = null;
+  event: Overview | null = null;
   editing = false;
   name = '';
   date = '';
@@ -72,6 +79,7 @@ export class AccountComponent implements OnInit {
     this.token = this.code = this.challenge = this.name = this.date = this.qr = this.link = '';
     this.canCreate = this.loaded = this.editing = false;
     this.settings = eventOptions();
+    this.groups = [];
     this.event = null;
   }
   private async api<T>(path: string, body?: unknown): Promise<T> {
@@ -130,7 +138,7 @@ export class AccountComponent implements OnInit {
       canCreate: boolean;
       packageGb: number;
       packageDays: number;
-      event: EventSummary | null;
+      event: Overview | null;
     }>('me');
     this.packageGb = me.packageGb ?? 5;
     this.packageDays = me.packageDays ?? 30;
@@ -139,7 +147,8 @@ export class AccountComponent implements OnInit {
     this.loaded = true;
     await this.show(me.event);
   }
-  async show(item: EventSummary | null) {
+  async show(item: Overview | null) {
+    this.groups = [];
     this.event = item;
     this.editing = false;
     this.qr = '';
@@ -168,7 +177,72 @@ export class AccountComponent implements OnInit {
       );
       this.notice = this.event ? 'Promjene su spremljene.' : 'Događaj je spreman za goste.';
       await this.show(updated);
+      await this.load();
       window.scrollTo(0, 0);
+    });
+  }
+  groups: ArchiveItem[][] = [];
+  progress = '';
+  get active() {
+    return !!this.event?.isActive && this.event.available !== false;
+  }
+  size(bytes: number) {
+    const units = ['B', 'KB', 'MB', 'GB'];
+    let i = 0;
+    while (bytes >= 1024 && i < 3) {
+      bytes /= 1024;
+      i++;
+    }
+    return bytes.toLocaleString('hr-HR', { maximumFractionDigits: 2 }) + ' ' + units[i];
+  }
+  archive(part?: number) {
+    const event = this.event;
+    if (!event || !this.active) return;
+    const path = 'events/' + event.id + '/archive';
+    this.run(async () => {
+      try {
+        this.progress = 'Pripremam popis…';
+        const { makeZip, splitArchive } = await import('./owner-archive');
+        if (part === undefined) {
+          const files: ArchiveItem[] = [];
+          let cursor = 0;
+          for (;;) {
+            const { items } = await this.api<{ items: ArchiveItem[] }>(path + '?after=' + cursor);
+            files.push(...items);
+            if (items.length < 500) break;
+            cursor = items[items.length - 1].id;
+          }
+          this.groups = splitArchive(files);
+          if (!files.length) throw new Error('Nema dostupnih uspomena.');
+          if (this.groups.length > 1) return;
+        }
+        const index = part ?? 0;
+        const items = this.groups[index];
+        const blob = await makeZip(
+          items,
+          async (id) => {
+            const response = await fetch(environment.workerUrl + '/account/' + path + '/' + id, {
+              headers: { Authorization: 'Bearer ' + this.token },
+              redirect: 'error',
+            });
+            if (response.status === 401) {
+              this.clear();
+              throw new Error('Prijava je istekla. Prijavite se ponovno.');
+            }
+            return response;
+          },
+          (n) => (this.progress = 'Pripremam ZIP · ' + n + ' / ' + items.length)
+        );
+        const a = document.createElement('a');
+        const url = URL.createObjectURL(blob);
+        a.href = url;
+        a.download = 'ReMoment-' + event.id + '-' + (index + 1) + '.zip';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        this.notice = 'Pokrenuto je preuzimanje datoteke ' + a.download + '.';
+      } finally {
+        this.progress = '';
+      }
     });
   }
   copy() {
