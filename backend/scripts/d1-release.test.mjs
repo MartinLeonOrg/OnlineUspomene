@@ -46,3 +46,33 @@ test('missing historical schema cannot be marked as applied', () => {
     db.close();
   }
 });
+
+test('0006 accepts stricter guest columns with equivalent defaults, rejects incompatible ones', () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    db.exec(
+      readFileSync(new URL('../migrations/0001_initial_schema.sql', import.meta.url), 'utf8')
+    );
+    db.exec(
+      readFileSync(new URL('../migrations/0006_guests.sql', import.meta.url), 'utf8')
+        .replace('invited INTEGER DEFAULT 1', "invited INTEGER NOT NULL DEFAULT '1'")
+        .replaceAll("TEXT DEFAULT (datetime('now'))", 'TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP')
+    );
+    const schema = localCatalog(db);
+    const required = expectedChanges().get('0006_guests.sql');
+    assert.deepEqual(verify(required, schema), { problems: [], missingIndexes: [] });
+    for (const [tbl, col, bad] of [
+      ['guests', 'invited', '0'],
+      ['guests', 'created_at', null],
+      ['qr_code_history', 'replaced_at', "'yesterday'"],
+    ]) {
+      const row = schema.columns.find((c) => c.tbl === tbl && c.col === col);
+      const old = row.def;
+      row.def = bad;
+      assert.equal(verify(required, schema).problems.length, 1);
+      row.def = old;
+    }
+  } finally {
+    db.close();
+  }
+});

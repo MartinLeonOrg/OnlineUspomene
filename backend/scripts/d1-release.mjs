@@ -131,13 +131,39 @@ export function expectedChanges() {
     db.close();
   }
 }
+// 0006 uses CREATE TABLE IF NOT EXISTS. Earlier installations can have
+// stricter NOT NULL constraints and equivalent SQLite UTC time defaults.
+function matchesColumn(c, a) {
+  if (key(a) === key(c)) return true;
+  if (a.tbl !== c.tbl || a.col !== c.col || a.type !== c.type || a.pk !== c.pk) return false;
+  const name = c.tbl + '.' + c.col;
+  if (c.nn !== 0 || ![0, 1].includes(a.nn)) return false;
+  if (name === 'guests.invited')
+    return c.def === '1' && ['1', "'1'", 'TRUE'].includes(a.def?.toUpperCase());
+  if (!['guests.created_at', 'qr_code_history.replaced_at'].includes(name)) return false;
+  return (
+    c.def === "datetime('now')" &&
+    ["datetime('now')", 'current_timestamp'].includes(a.def?.toLowerCase())
+  );
+}
 export function verify(required, actual) {
   const problems = [];
   const missingIndexes = [];
   for (const t of required.tables) if (!actual.tables.has(t)) problems.push('tablica ' + t);
-  for (const c of required.columns)
-    if (!actual.columns.some((a) => key(a) === key(c)))
-      problems.push('stupac/definicija ' + c.tbl + '.' + c.col);
+  for (const c of required.columns) {
+    const a = actual.columns.find((item) => item.tbl === c.tbl && item.col === c.col);
+    if (!a || !matchesColumn(c, a))
+      problems.push(
+        'stupac/definicija ' +
+          c.tbl +
+          '.' +
+          c.col +
+          ' očekivano ' +
+          key(c) +
+          ' pronađeno ' +
+          (a ? key(a) : 'nedostaje')
+      );
+  }
   for (const fk of required.foreignKeys)
     if (!actual.foreignKeys.some((a) => key(a) === key(fk)))
       problems.push('veza ' + fk.tbl + '.' + fk.col + ' -> ' + fk.target);
@@ -265,7 +291,9 @@ function main() {
     if (verified.records.some((r) => !final.applied.has(r.f)))
       throw new Error('Evidencija nije potvrđena.');
     console.log('Evidencija povijesnih migracija je usklađena. Stare ALTER naredbe nisu izvršene.');
-    report(final, required);
+    const check = report(final, required);
+    if (check.unsafe || check.records.length || files.some((f) => !final.applied.has(f)))
+      throw new Error('Završna provjera nije prošla. Objava je zaustavljena.');
     return;
   }
   if (result.records.length) throw new Error('Prvo pokreni --repair-history. Deploy nije izvršen.');
