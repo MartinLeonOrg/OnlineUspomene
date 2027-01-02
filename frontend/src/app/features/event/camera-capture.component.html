@@ -58,6 +58,7 @@
     (touchstart)="touchStart($event)"
     (touchmove)="touchMove($event)"
     (touchend)="focus($event)"
+    (pointerup)="mouseFocus($event)"
     (touchcancel)="cancelTouch()"
     [hidden]="!active"
   >
@@ -233,8 +234,12 @@
           Prikaz ispunjava zaslon. Rubovi kadra mogu biti izvan prikaza; snimka zadržava odabrani
           format.
         </p>
-        @if (!focusAvailable) {
-          <p>Fokus na dodir nije dostupan kroz preglednik za ovu kameru.</p>
+        @if (focusStatus === 'unsupported') {
+          <p>Precizan fokus na dodir nije dostupan kroz preglednik za ovu kameru.</p>
+        } @else if (focusStatus === 'unconfirmed') {
+          <p>Preglednik ne može potvrditi odabranu točku fokusa.</p>
+        } @else {
+          <p>Dodirnite kadar za fokus ako ga kamera i preglednik podržavaju.</p>
         }
         @if (facing === 'user') {
           <div class="line">
@@ -276,9 +281,9 @@
             <div>
               @for (h of [720, 1080, 2160]; track h) {
                 <button
-                  [disabled]="busy || !modeAvailable(h, fps)"
+                  [disabled]="busy || !resolutionAvailable(h)"
                   [attr.aria-pressed]="resolutionSelected(h)"
-                  (click)="videoSettings(h, fps)"
+                  (click)="selectResolution(h)"
                 >
                   {{ h === 2160 ? '4K' : h + 'p' }}
                 </button>
@@ -300,7 +305,8 @@
             </div>
           </div>
           <p>
-            Stvarni prikaz: {{ actualModeLabel }}. Nedostupne kombinacije su onemogućene; FPS
+            Stvarni prikaz: {{ actualModeLabel }}. Kombinacije se provjeravaju pri odabiru. Ako
+            odabrani FPS nije dostupan, moguće je pokušati drugu rezoluciju ili 30 fps. FPS
             spremljenog videa može biti niži.
           </p>
         }

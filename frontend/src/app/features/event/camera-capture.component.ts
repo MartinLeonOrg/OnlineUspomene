@@ -81,18 +81,7 @@ export class CameraCaptureComponent implements OnDestroy {
   private touch?: { x: number; y: number };
   focusMarker?: { x: number; y: number };
   private focusTimer?: ReturnType<typeof setTimeout>;
-  get focusAvailable() {
-    const track = this.stream?.getVideoTracks()[0];
-    const caps = track?.getCapabilities?.() as
-      { pointsOfInterest?: unknown; focusMode?: string[] } | undefined;
-    const support = navigator.mediaDevices?.getSupportedConstraints?.() as
-      { pointsOfInterest?: boolean } | undefined;
-    return !!(
-      caps?.pointsOfInterest ||
-      support?.pointsOfInterest ||
-      caps?.focusMode?.some((mode) => mode === 'single-shot' || mode === 'continuous')
-    );
-  }
+  focusStatus: 'unknown' | 'unsupported' | 'unconfirmed' | 'verified' = 'unknown';
   press(e: PointerEvent) {
     this.skip = false;
     if (
@@ -158,14 +147,18 @@ export class CameraCaptureComponent implements OnDestroy {
     const point = this.touch;
     this.touch = undefined;
     this.pinch = 0;
+    if (!point || e.touches.length) return;
+    await this.focusAt(point, e.currentTarget as HTMLElement);
+  }
+  mouseFocus(e: PointerEvent) {
+    if (e.pointerType === 'mouse' && e.button === 0)
+      void this.focusAt({ x: e.clientX, y: e.clientY }, e.currentTarget as HTMLElement);
+  }
+  private async focusAt(point: { x: number; y: number }, target: HTMLElement) {
     const track = this.stream?.getVideoTracks()[0];
-    if (!point || !track || this.quickBusy || e.touches.length) return;
-    if (!this.focusAvailable) {
-      this.error = 'Preglednik ne omogućuje fokus na dodir. Koristi se fokus kamere.';
-      return;
-    }
     const video = this.viewfinder.nativeElement;
-    const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    if (!track || this.quickBusy || !video.videoWidth || !video.videoHeight) return;
+    const box = target.getBoundingClientRect();
     const scale =
       Math.max(box.width / video.videoWidth, box.height / video.videoHeight) * this.digitalZoom;
     const x = point.x - box.left,
@@ -201,9 +194,6 @@ export class CameraCaptureComponent implements OnDestroy {
         ],
       });
       if (attempt !== this.attempt) return;
-      this.focusMarker = { x, y };
-      clearTimeout(this.focusTimer);
-      this.focusTimer = setTimeout(() => (this.focusMarker = undefined), 900);
       const points = (
         track.getSettings() as MediaTrackSettings & {
           pointsOfInterest?: { x: number; y: number }[];
@@ -212,9 +202,28 @@ export class CameraCaptureComponent implements OnDestroy {
       const verified = points?.some(
         (q) => Math.abs(q.x - p.x) < 0.05 && Math.abs(q.y - p.y) < 0.05
       );
-      this.error = verified ? '' : 'Zahtjev za fokus poslan; preglednik ne potvrđuje točku fokusa.';
+      const caps = track.getCapabilities?.() as { pointsOfInterest?: unknown } | undefined;
+      const support = navigator.mediaDevices.getSupportedConstraints?.() as
+        { pointsOfInterest?: boolean } | undefined;
+      if (verified) {
+        this.focusStatus = 'verified';
+        this.focusMarker = { x, y };
+        clearTimeout(this.focusTimer);
+        this.focusTimer = setTimeout(() => (this.focusMarker = undefined), 900);
+        this.error = '';
+      } else {
+        this.focusStatus =
+          caps?.pointsOfInterest || support?.pointsOfInterest ? 'unconfirmed' : 'unsupported';
+        this.error =
+          this.focusStatus === 'unconfirmed'
+            ? 'Preglednik ne potvrđuje točku fokusa; kamera koristi vlastiti fokus.'
+            : 'Preglednik ne omogućuje precizan fokus na dodir. Koristi se fokus kamere.';
+      }
     } catch {
-      if (attempt === this.attempt) this.error = 'Fokus na dodir nije podržan u ovom načinu rada.';
+      if (attempt === this.attempt) {
+        this.focusStatus = 'unsupported';
+        this.error = 'Fokus na dodir nije podržan u ovom načinu rada.';
+      }
     } finally {
       if (attempt === this.attempt) this.adjusting = false;
     }
@@ -318,25 +327,32 @@ export class CameraCaptureComponent implements OnDestroy {
   actualFps = 0;
   actualWidth = 0;
   actualHeight = 0;
-  private cameraCaps?: MediaTrackCapabilities;
   private unavailableModes = new Set<string>();
   private modeKey(h: number, f: number) {
     return h + '/' + f;
   }
-  private dimensions(h: number) {
-    const short = Math.min(this.actualWidth, this.actualHeight);
-    const long = Math.max(this.actualWidth, this.actualHeight);
-    return h === short && long ? { short, long } : { short: h, long: Math.round((h * 16) / 9) };
-  }
   modeAvailable(h: number, f: number) {
-    if (this.unavailableModes.has(this.modeKey(h, f))) return false;
-    const caps = this.cameraCaps;
-    const dims = this.dimensions(h);
-    const w = caps?.width?.max,
-      height = caps?.height?.max;
-    if (w && height && (Math.max(w, height) < dims.long || Math.min(w, height) < dims.short))
-      return false;
-    return !caps?.frameRate?.max || caps.frameRate.max + 0.6 >= f;
+    // Capabilities for a running track can describe only that camera configuration.
+    // Do not blacklist a resolution/FPS until a fresh request has actually failed.
+    return !this.unavailableModes.has(this.modeKey(h, f));
+  }
+  resolutionAvailable(h: number) {
+    return this.modeAvailable(h, this.fps) || this.modeAvailable(h, 30);
+  }
+  async selectResolution(h: number) {
+    const preferred = this.fps;
+    const fps = this.modeAvailable(h, preferred) ? preferred : 30;
+    if ((await this.videoSettings(h, fps)) && fps !== preferred)
+      this.error =
+        preferred + ' fps nije dostupno za ovu rezoluciju. Odabrano: ' + this.actualModeLabel + '.';
+  }
+  private matchesMode(h: number, f: number) {
+    return (
+      Math.min(this.actualWidth, this.actualHeight) >= h &&
+      Math.max(this.actualWidth, this.actualHeight) >= Math.round((h * 16) / 9) &&
+      this.actualFps > 0 &&
+      Math.abs(this.actualFps - f) <= 1
+    );
   }
   resolutionSelected(h: number) {
     return (
@@ -450,7 +466,6 @@ export class CameraCaptureComponent implements OnDestroy {
           Record<Control, { min: number; max: number; step?: number }>
         >)
       | undefined;
-    this.cameraCaps = track.getCapabilities?.();
     const values = track.getSettings() as MediaTrackSettings & {
       torch?: boolean;
     } & Partial<Record<Control, number>>;
@@ -527,51 +542,56 @@ export class CameraCaptureComponent implements OnDestroy {
     }, 1000);
   }
   async videoSettings(height: number, fps: number) {
-    const track = this.stream?.getVideoTracks()[0];
-    if (this.busy || !track || !this.modeAvailable(height, fps)) return false;
-    const attempt = this.attempt;
+    if (this.busy || !this.stream || !this.modeAvailable(height, fps)) return false;
     const oldHeight = this.videoHeight;
-    const { short, long } = this.dimensions(height);
-    const portrait = this.actualWidth < this.actualHeight;
-    const current = track.getConstraints();
-    this.adjusting = true;
-    this.error = '';
-    let supported = false;
-    try {
-      // A narrow range accepts nominal 59.94/60 fps, never a silent 30 fps fallback.
-      await track.applyConstraints({
-        ...current,
-        width: { exact: portrait ? short : long },
-        height: { exact: portrait ? long : short },
-        frameRate: { min: fps - 0.5, max: fps + 0.5, ideal: fps },
-      });
-      if (attempt !== this.attempt) return false;
-      this.readSettings(track);
-      supported =
-        Math.min(this.actualWidth, this.actualHeight) >= short &&
-        Math.max(this.actualWidth, this.actualHeight) >= long &&
-        this.actualFps > 0 &&
-        Math.abs(this.actualFps - fps) <= 1;
-    } catch {
-      if (attempt !== this.attempt) return false;
-      this.readSettings(track);
-    } finally {
-      if (attempt === this.attempt) this.adjusting = false;
+    const oldFps = this.fps;
+    const oldRate = this.mbps;
+    if (this.matchesMode(height, fps) && oldHeight === height && oldFps === fps) return true;
+    // Some mobile implementations expose high resolution only in getUserMedia,
+    // not by applying exact constraints to an already-open 1080p track.
+    this.videoHeight = height;
+    this.fps = fps;
+    await this.open(true);
+    if (!this.active) return false;
+    if (!this.ready) {
+      // Permission or another temporary failure doesn't prove a mode is unsupported.
+      this.videoHeight = oldHeight;
+      this.fps = oldFps;
+      this.mbps = oldRate;
+      await this.open();
+      if (this.active && this.ready)
+        this.error =
+          'Traženi način nije se mogao otvoriti. Vraćene su prethodne postavke: ' +
+          this.actualModeLabel +
+          '.';
+      return false;
     }
-    if (attempt !== this.attempt) return false;
-    if (!supported) {
-      this.unavailableModes.add(this.modeKey(height, fps));
-      this.error =
-        (height === 2160 ? '4K' : height + 'p') +
-        ' / ' +
-        fps +
-        ' fps nije dostupno u ovom pregledniku na odabranoj kameri.';
-    } else {
+    if (this.matchesMode(height, fps)) {
       if (height === 2160 && oldHeight !== 2160) this.mbps = 24;
-      else if (height !== 2160 && this.mbps === 24) this.mbps = 12;
+      else if (height !== 2160 && oldRate === 24) this.mbps = 12;
+      return true;
     }
-    this.updateResolution();
-    return supported;
+    const unavailable = this.actualFps > 0 || !this.resolutionSelected(height);
+    if (unavailable) this.unavailableModes.add(this.modeKey(height, fps));
+    // Keep the last working quality instead of silently degrading from 4K/30 to 1080p/30.
+    if (!this.matchesMode(oldHeight, oldFps) && (oldHeight !== height || oldFps !== fps)) {
+      this.videoHeight = oldHeight;
+      this.fps = oldFps;
+      this.mbps = oldRate;
+      await this.open();
+      if (!this.active || !this.ready) return false;
+    }
+    this.error =
+      (height === 2160 ? '4K' : height + 'p') +
+      ' / ' +
+      fps +
+      (unavailable
+        ? ' fps nije dostupno na ovoj kameri u pregledniku.'
+        : ' fps nije potvrđeno u pregledniku.') +
+      ' Stvarno: ' +
+      this.actualModeLabel +
+      '.';
+    return false;
   }
   updateResolution() {
     const video = this.viewfinder.nativeElement;
@@ -581,17 +601,16 @@ export class CameraCaptureComponent implements OnDestroy {
       Math.max(video.videoWidth, video.videoHeight) >= 3840 &&
       Math.min(video.videoWidth, video.videoHeight) >= 2160;
     this.resolution = video.videoWidth + ' × ' + video.videoHeight;
-    if (!this.actualWidth || !this.actualHeight) {
-      this.actualWidth = video.videoWidth;
-      this.actualHeight = video.videoHeight;
-      if (this.kind === 'video') this.videoHeight = Math.min(this.actualWidth, this.actualHeight);
-    }
+    this.actualWidth = video.videoWidth;
+    this.actualHeight = video.videoHeight;
+    if (this.kind === 'video') this.videoHeight = Math.min(this.actualWidth, this.actualHeight);
   }
 
   private release() {
     this.lift();
     clearTimeout(this.focusTimer);
     this.focusMarker = undefined;
+    this.focusStatus = 'unknown';
     this.touch = undefined;
     this.pinch = 0;
     this.shots = [];
@@ -609,7 +628,6 @@ export class CameraCaptureComponent implements OnDestroy {
     this.ranges = [];
     this.actualFps = 0;
     this.actualWidth = this.actualHeight = 0;
-    this.cameraCaps = undefined;
     clearInterval(this.timer);
     this.timer = undefined;
     if (this.recorder) {
@@ -641,6 +659,7 @@ export class CameraCaptureComponent implements OnDestroy {
 
   close() {
     this.release();
+    this.unavailableModes.clear();
     this.studio.nativeElement.close();
     this.active = false;
     this.reviewing = false;
@@ -653,7 +672,7 @@ export class CameraCaptureComponent implements OnDestroy {
     this.release();
   }
 
-  async open() {
+  async open(keepOpenOnFailure = false) {
     if (this.disabled || this.opening || this.recording || this.takingPhoto || this.finishing)
       return;
     this.release();
@@ -673,8 +692,6 @@ export class CameraCaptureComponent implements OnDestroy {
     const attempt = this.attempt;
     try {
       const photo = this.kind === 'photo';
-      const targetHeight = this.videoHeight;
-      const targetFps = this.fps;
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: { ideal: this.facing },
@@ -697,14 +714,6 @@ export class CameraCaptureComponent implements OnDestroy {
       )
         throw new Error('Kamera ili mikrofon nisu dostupni.');
       this.readSettings(stream.getVideoTracks()[0]);
-      if (
-        !photo &&
-        (targetFps >= 60 || targetHeight === 2160) &&
-        (Math.abs(this.actualFps - targetFps) > 1 || !this.resolutionSelected(targetHeight))
-      ) {
-        this.unavailableModes.add(this.modeKey(targetHeight, targetFps));
-        this.error = 'Tražena kvaliteta nije dostupna. Prikazane su stvarne postavke kamere.';
-      }
       const actualFacing = stream.getVideoTracks()[0].getSettings().facingMode;
       if (actualFacing === 'user' || actualFacing === 'environment') this.facing = actualFacing;
       for (const track of stream.getTracks()) {
@@ -728,7 +737,8 @@ export class CameraCaptureComponent implements OnDestroy {
       this.updateResolution();
     } catch {
       if (attempt === this.attempt) {
-        this.close();
+        if (keepOpenOnFailure) this.release();
+        else this.close();
         this.error =
           'Kamera ili mikrofon nisu dostupni. Dopustite pristup ili snimite običnom kamerom mobitela.';
       }

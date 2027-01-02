@@ -28,22 +28,44 @@ with sync_playwright() as p:
       const caps=MediaStreamTrack.prototype.getCapabilities;
       const apply=MediaStreamTrack.prototype.applyConstraints;
       const settings=MediaStreamTrack.prototype.getSettings;
+      const open=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      window.cameraRequests=[];
+      navigator.mediaDevices.getUserMedia=async c=>{
+        window.cameraRequests.push(c.video);
+        const stream=await open({...c,video:{width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}}});
+        // Simulate mobile browsers that report only 1080p capabilities on the
+        // live track but deliver 4K/30 when a new stream is opened.
+        if(c.audio && c.video.width?.ideal>=3840 && c.video.frameRate?.ideal===30){
+          stream.getVideoTracks().forEach(t=>{stream.removeTrack(t);t.stop()});
+          const canvas=document.createElement('canvas');
+          canvas.width=3840;canvas.height=2160;
+          const ctx=canvas.getContext('2d');
+          const video=canvas.captureStream(30).getVideoTracks()[0];
+          const draw=setInterval(()=>{
+            if(video.readyState==='ended'){clearInterval(draw);return}
+            ctx.fillStyle='#224433';ctx.fillRect(0,0,3840,2160);
+          },100);
+          stream.addTrack(video);
+        }
+        // A 60 fps request always falls back to 720p / 30 fps here.
+        return stream;
+      };
       MediaStreamTrack.prototype.getCapabilities=function(){
         const c=caps.call(this);
         if(this.kind==='video'){
           delete c.focusMode; delete c.pointsOfInterest;
-          c.width={min:320,max:1920}; c.height={min:240,max:1080}; c.frameRate={min:1,max:60};
+          c.width={min:320,max:1920}; c.height={min:240,max:1080}; c.frameRate={min:1,max:30};
         }
         return c;
       };
       MediaStreamTrack.prototype.getSettings=function(){
         const s=settings.call(this);
-        if(this.kind==='video')s.frameRate=30;
+        if(this.kind==='video'){s.frameRate=30;delete s.pointsOfInterest;}
         return s;
       };
       MediaStreamTrack.prototype.applyConstraints=function(c){
-        // Simulate a browser that accepts the request but fails to apply 60 fps.
-        if(this.kind==='video' && c.frameRate?.min>=59)return Promise.resolve();
+        // Unsupported focus requests may be silently ignored.
+        if(this.kind==='video' && c.advanced?.some(x=>x.pointsOfInterest))return Promise.resolve();
         return apply.call(this,c);
       };
       const support=navigator.mediaDevices.getSupportedConstraints.bind(navigator.mediaDevices);
@@ -57,7 +79,7 @@ with sync_playwright() as p:
     page.wait_for_function("document.querySelector('.viewfinder')?.videoWidth>0")
     assert page.locator('.viewfinder').evaluate('v=>v.clientWidth>=innerWidth-1 && v.clientHeight>=innerHeight-1 && getComputedStyle(v).objectFit==="cover"')
     page.touchscreen.tap(195,350)
-    expect(page.locator('.camera-error')).to_contain_text('ne omogućuje fokus na dodir')
+    expect(page.locator('.camera-error')).to_contain_text('ne omogućuje precizan fokus na dodir')
     page.get_by_role('button',name='Odustani od kamere').click()
     page.get_by_role('button',name='← Povratak').click()
     page.get_by_role('button',name='Dodaj video',exact=True).click()
@@ -65,14 +87,22 @@ with sync_playwright() as p:
     page.wait_for_function("document.querySelector('.viewfinder')?.videoWidth>0")
     assert page.locator('.viewfinder').evaluate('v=>v.clientWidth>=innerWidth-1 && v.clientHeight>=innerHeight-1 && getComputedStyle(v).objectFit==="cover"')
     page.get_by_role('button',name='Postavke kamere').click()
-    expect(page.get_by_role('button',name='4K',exact=True)).to_be_disabled()
+    fourk=page.get_by_role('button',name='4K',exact=True)
+    expect(fourk).to_be_enabled()
+    fourk.click()
+    expect(fourk).to_have_attribute('aria-pressed','true',timeout=15000)
+    assert page.evaluate('window.cameraRequests.some(x=>x.width?.ideal===3840 && x.frameRate?.ideal===30)')
+    expect(page.get_by_role('button',name='30',exact=True)).to_have_attribute('aria-pressed','true')
+    assert page.locator('.viewfinder').evaluate('v=>Math.max(v.videoWidth,v.videoHeight)===3840')
     fps60=page.get_by_role('button',name='60',exact=True)
     fps60.click()
-    expect(fps60).to_be_disabled()
+    expect(fps60).to_be_disabled(timeout=15000)
+    expect(fourk).to_have_attribute('aria-pressed','true')
+    assert page.evaluate('window.cameraRequests.some(x=>x.width?.ideal===3840 && x.frameRate?.ideal===60)')
     expect(fps60).to_have_attribute('aria-pressed','false')
     expect(page.get_by_role('button',name='30',exact=True)).to_have_attribute('aria-pressed','true')
     expect(page.locator('.camera-error')).to_contain_text('60 fps nije dostupno')
     page.get_by_role('button',name='Odustani od kamere').click()
-    print('PASS fullscreen photo/video, tap-focus fallback, capability filtering and no fake 60 fps')
+    print('PASS fullscreen photo/video, tap-focus fallback, fresh 4K/30 negotiation despite lower reported caps, restore after 60 fps failure')
     browser.close()
 server.shutdown()
