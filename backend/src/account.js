@@ -1,4 +1,4 @@
-import { AVAILABLE, DAYS } from './upload.js';
+import { AVAILABLE, DAYS, mediaKind } from './upload.js';
 import { verifyGoogleToken } from './google-auth.js';
 import { digest as hash } from './permissions.js';
 const secret = () => crypto.randomUUID() + crypto.randomUUID();
@@ -203,6 +203,87 @@ export async function account(req, env, path, reply, handlers) {
     .bind(key)
     .first();
   if (!user) return reject();
+  const gallery = path.match(/^\/account\/events\/(\d+)\/gallery$/);
+  if (gallery && (req.method === 'GET' || post)) {
+    const event = await db
+      .prepare(`SELECT id FROM events WHERE id=? AND owner_id=? AND (${AVAILABLE})`)
+      .bind(Number(gallery[1]), user.id)
+      .first();
+    if (!event) return fail('Događaj nije dostupan.', 404);
+    const scope = "event_id=? AND upload_state='ready'";
+    if (!post) {
+      const params = new URL(req.url).searchParams;
+      const before = Number(params.get('before') || Number.MAX_SAFE_INTEGER);
+      const kind = params.get('kind') || 'all';
+      if (
+        !Number.isSafeInteger(before) ||
+        before < 1 ||
+        !['all', 'photo', 'video', 'audio'].includes(kind)
+      )
+        return fail('Neispravan filter.');
+      const filter =
+        kind === 'all'
+          ? ''
+          : kind === 'photo'
+            ? " AND content_type LIKE 'image/%'"
+            : " AND content_type LIKE '" + kind + "/%'";
+      const rows = await db
+        .prepare(
+          'SELECT id,r2_key,original_name,content_type,file_size,guest_name,message,status,created_at FROM photos WHERE ' +
+            scope +
+            filter +
+            ' AND id<? ORDER BY id DESC LIMIT 25'
+        )
+        .bind(event.id, before)
+        .all();
+      const items = rows.results.slice(0, 24).map((p) => ({
+        id: p.id,
+        url: `${env.BUCKET_PUBLIC_URL}/${p.r2_key}`,
+        originalName: p.original_name,
+        mime: p.content_type,
+        bytes: p.file_size,
+        kind: mediaKind(p.content_type),
+        guest: p.guest_name,
+        message: p.message,
+        hidden: p.status === 'rejected',
+        uploaded: p.created_at,
+      }));
+      return reply(req, {
+        items,
+        next: rows.results.length > 24 ? items.at(-1).id : null,
+      });
+    }
+    const body = await req.json().catch(() => null);
+    const { action, ids } = body || {};
+    if (
+      !['hide', 'show', 'delete'].includes(action) ||
+      !Array.isArray(ids) ||
+      !ids.length ||
+      ids.length > 80 ||
+      ids.some((id) => !Number.isSafeInteger(id) || id < 1) ||
+      new Set(ids).size !== ids.length
+    )
+      return fail('Odaberite do 80 uspomena.');
+    const where = scope + ' AND id IN (' + ids.map(() => '?').join(',') + ')';
+    const rows = await db
+      .prepare('SELECT id,r2_key FROM photos WHERE ' + where)
+      .bind(event.id, ...ids)
+      .all();
+    if (rows.results.length !== ids.length) return fail('Uspomena nije dostupna.', 404);
+    if (action === 'delete') {
+      await env.PHOTOS.delete(rows.results.map((p) => p.r2_key));
+      await db
+        .prepare('DELETE FROM photos WHERE ' + where)
+        .bind(event.id, ...ids)
+        .run();
+    } else {
+      await db
+        .prepare('UPDATE photos SET status=? WHERE ' + where)
+        .bind(action === 'hide' ? 'rejected' : 'approved', event.id, ...ids)
+        .run();
+    }
+    return reply(req, { ok: true });
+  }
   const archive = path.match(/^\/account\/events\/(\d+)\/archive(?:\/(\d+))?$/);
   if (req.method === 'GET' && archive) {
     const event = await db
@@ -210,7 +291,9 @@ export async function account(req, env, path, reply, handlers) {
       .bind(Number(archive[1]), user.id)
       .first();
     if (!event) return fail('Događaj nije dostupan.', 404);
-    const visible = "event_id=? AND upload_state='ready' AND status!='rejected'";
+    const includeHidden = new URL(req.url).searchParams.get('includeHidden') === '1';
+    const visible =
+      "event_id=? AND upload_state='ready'" + (includeHidden ? '' : " AND status!='rejected'");
     if (!archive[2]) {
       const cursor = Number(new URL(req.url).searchParams.get('after') || 0);
       if (!Number.isSafeInteger(cursor) || cursor < 0) return fail('Neispravan nastavak popisa.');
@@ -247,6 +330,7 @@ export async function account(req, env, path, reply, handlers) {
  (SELECT COALESCE(SUM(file_size),0) FROM photos WHERE event_id=e.id) used_bytes,
  EXISTS(SELECT 1 FROM photos WHERE event_id=e.id AND (file_size IS NULL OR file_size<=0)) unknown_size,
  (SELECT count(*) FROM photos WHERE event_id=e.id AND upload_state='ready' AND status!='rejected') total_photos,
+ (SELECT count(*) FROM photos WHERE event_id=e.id AND upload_state='ready') total_media,
   (SELECT count(*) FROM guests WHERE event_id=e.id) guest_count FROM events e WHERE owner_id=?`
       )
       .bind(user.id)
@@ -262,6 +346,7 @@ export async function account(req, env, path, reply, handlers) {
             available: !!row.available,
             expiresAt: row.expires_at,
             usedBytes: row.used_bytes,
+            totalMedia: row.total_media,
             unknownSize: !!row.unknown_size,
           }
         : null,

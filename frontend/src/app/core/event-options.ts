@@ -6,7 +6,7 @@ export const choices = {
   camera: 'Kamera u aplikaciji',
   continuous: 'Uzastopno fotografiranje',
   burst: 'Serija fotografija držanjem okidača',
-  gestures: 'Zum prstima i fokus na dodir',
+  gestures: 'Zum prstima',
   booth: 'Fotokabina s tri fotografije',
   tasks: 'Foto izazovi',
   hearts: 'Reakcije srcem',

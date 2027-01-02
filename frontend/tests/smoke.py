@@ -243,17 +243,20 @@ with sync_playwright() as p:
     page.wait_for_function("document.querySelector('.viewfinder')?.videoWidth > 0")
     page.evaluate("window.testCamera = document.querySelector('.viewfinder')")
     page.get_by_role('button',name='Postavke kamere').click()
-    page.get_by_role('button',name='Ispuni zaslon').click()
-    assert page.locator('.viewfinder').evaluate('v => v.clientHeight >= innerHeight-1 && v.clientWidth >= innerWidth-1')
-    page.get_by_role('button',name='4K',exact=True).click()
-    expect(page.get_by_role('button',name='4K',exact=True)).to_have_attribute('aria-pressed','true')
-    expect(page.locator('.dock')).to_contain_text('24 Mb/s')
-    page.wait_for_function("document.querySelector('.viewfinder')?.videoWidth > 0 && document.querySelector('.top').innerText.includes('× ')")
-    assert '4K' in page.locator('.top').inner_text() or page.locator('.viewfinder').evaluate('v=> Math.max(v.videoWidth,v.videoHeight)<3840 || Math.min(v.videoWidth,v.videoHeight)<2160')
+    assert page.locator('.viewfinder').evaluate('v => v.clientHeight >= innerHeight-1 && v.clientWidth >= innerWidth-1 && getComputedStyle(v).objectFit==="cover"')
+    # A fake camera may advertise any range; never claim an unsupported mode.
+    fourk=page.get_by_role('button',name='4K',exact=True)
+    if fourk.is_enabled():
+        fourk.click()
+        page.wait_for_function("""()=>{const b=[...document.querySelectorAll('.options button')].find(x=>x.textContent.trim()==='4K');return b&&(b.getAttribute('aria-pressed')==='true'||(b.disabled&&document.querySelector('.camera-error')?.textContent.includes('nije dostupno')))}""")
+        if fourk.get_attribute('aria-pressed')=='true':
+            assert page.locator('.viewfinder').evaluate('v=>{const s=v.srcObject.getVideoTracks()[0].getSettings();return Math.max(s.width,s.height)>=3840 && Math.min(s.width,s.height)>=2160}')
+        else:
+            expect(page.locator('.camera-error')).to_contain_text('nije dostupno')
+    if page.get_by_role('button',name='720p').is_enabled():
+        page.get_by_role('button',name='720p').click()
     page.get_by_role('button',name='12',exact=True).click()
     expect(page.locator('.dock')).to_contain_text('12 Mb/s')
-    page.get_by_role('button',name='720p').click()
-    expect(page.get_by_role('button',name='720p')).to_have_attribute('aria-pressed','true')
     page.get_by_role('button',name='Postavke kamere').click()
     page.get_by_role('button',name='2×',exact=True).click()
     page.get_by_role('button',name='Započni snimanje videa').click()

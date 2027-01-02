@@ -404,6 +404,7 @@
                   [disabled]="isUploading || editorOpen || photoFull"
                   (activeChange)="cameraActive = $event"
                   (captured)="handleCaptured($event)"
+                  (captureNotice)="selectionError = $event"
                 />
               }
               <p class="quality-hint">

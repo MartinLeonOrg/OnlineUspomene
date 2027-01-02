@@ -72,25 +72,19 @@ button:disabled {
 }
 .frame {
   position: relative;
-  width: min(100vw, calc(100dvh * var(--ratio)));
-  height: min(100dvh, calc(100vw / var(--ratio)));
+  width: 100%;
+  height: 100%;
   overflow: hidden;
+  touch-action: none;
 }
 video {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
 }
 .mirror {
   transform: scaleX(-1);
-}
-.frame.fill {
-  width: 100%;
-  height: 100%;
-}
-.fill video {
-  object-fit: cover;
 }
 .gridlines,
 .frame strong {
@@ -252,9 +246,6 @@ progress {
     width: min(440px, 65%);
   }
 }
-.crop video {
-  object-fit: cover;
-}
 .line div {
   flex-wrap: wrap;
 }
@@ -406,4 +397,15 @@ progress {
 .quick .booth[aria-pressed='true'] {
   background: #ffdf8a;
   color: #14251e;
+}
+
+.focus-marker {
+  position: absolute;
+  width: 54px;
+  height: 54px;
+  transform: translate(-50%, -50%);
+  border: 2px solid #ffdd85;
+  border-radius: 12px;
+  pointer-events: none;
+  box-shadow: 0 0 4px #0008;
 }

@@ -25,8 +25,8 @@
       }
       @if (recording) {
         <span role="status" class="rec" [class.warning]="remaining <= 10"
-          >{{ paused ? 'Ⅱ Pauza' : '● Snimanje' }} · {{ size }} MB<br />Još oko
-          {{ remaining }} s</span
+          >{{ paused ? 'Ⅱ Pauza' : '● Snimanje' }} · {{ size }} MB<br />{{ actualModeLabel
+          }}<br />Još oko {{ remaining }} s</span
         >
       } @else if (opening) {
         <span role="status">Otvaram kameru…</span>
@@ -38,7 +38,7 @@
           <span
             >{{ actual4k ? '4K · ' : '' }}{{ resolution }}
             @if (kind === 'video' && actualFps) {
-              · {{ actualFps }} fps
+              · {{ actualFps }} fps (kamera)
             }
           </span></span
         >
@@ -55,13 +55,10 @@
   }
   <div
     class="frame"
-    [style.touch-action]="options.gestures ? 'none' : null"
     (touchstart)="touchStart($event)"
     (touchmove)="touchMove($event)"
     (touchend)="focus($event)"
-    [class.fill]="fill && !ratio"
-    [class.crop]="ratio > 0"
-    [style.--ratio]="frameRatio"
+    (touchcancel)="cancelTouch()"
     [hidden]="!active"
   >
     <video
@@ -77,6 +74,14 @@
       (loadedmetadata)="updateResolution()"
       (resize)="updateResolution()"
     ></video>
+    @if (focusMarker; as point) {
+      <span
+        class="focus-marker"
+        [style.left.px]="point.x"
+        [style.top.px]="point.y"
+        aria-hidden="true"
+      ></span>
+    }
     @if (grid) {
       <span class="gridlines" aria-hidden="true"></span>
     }
@@ -104,9 +109,6 @@
     }
     @if (!settingsOpen && ready) {
       <div class="quick" [attr.inert]="reviewing ? '' : null">
-        @if (kind === 'video' && videoHeight === 2160 && !actual4k) {
-          <span class="fallback">4K nije dostupan · {{ resolution }}</span>
-        }
         @if (kind === 'photo' && options.booth) {
           <button
             class="booth"
@@ -168,10 +170,7 @@
             <span>Format</span>
             <div>
               @for (r of ratios; track r.label) {
-                <button
-                  [attr.aria-pressed]="ratio === r.ratio"
-                  (click)="ratio = r.ratio; fill = false"
-                >
+                <button [attr.aria-pressed]="ratio === r.ratio" (click)="ratio = r.ratio">
                   {{ r.label }}
                 </button>
               }
@@ -181,7 +180,9 @@
             <span>Izgled</span>
             <div>
               @for (f of styles; track f.name; let i = $index) {
-                <button [attr.aria-pressed]="style === i" (click)="style = i">{{ f.name }}</button>
+                <button [attr.aria-pressed]="style === i" (click)="style = i">
+                  {{ f.name }}
+                </button>
               }
             </div>
           </div>
@@ -213,26 +214,27 @@
           <div class="line">
             <span>Način snimanja</span>
             <div>
-              <button [disabled]="busy" (click)="preset(720, 5)">Dulje</button>
-              <button [disabled]="busy" (click)="preset(1080, 8)">Standard</button>
-              <button [disabled]="busy" (click)="preset(1080, 12)">Detalji</button>
+              <button [disabled]="busy || !modeAvailable(720, 30)" (click)="preset(720, 5)">
+                Dulje
+              </button>
+              <button [disabled]="busy || !modeAvailable(1080, 30)" (click)="preset(1080, 8)">
+                Standard
+              </button>
+              <button [disabled]="busy || !modeAvailable(1080, 30)" (click)="preset(1080, 12)">
+                Detalji
+              </button>
             </div>
           </div>
           <p>
             Procjena do {{ estimate }} s pri {{ mbps }} Mb/s. Uređaj određuje stvarnu kvalitetu.
           </p>
         }
-        @if (!ratio) {
-          <div class="line">
-            <span>Prikaz kamere</span>
-            <div>
-              <button [attr.aria-pressed]="!fill" (click)="fill = false">Cijeli kadar</button>
-              <button [attr.aria-pressed]="fill" (click)="fill = true">Ispuni zaslon</button>
-            </div>
-          </div>
-          @if (fill) {
-            <p>Rubovi su skriveni samo u prikazu. Snima se cijeli kadar.</p>
-          }
+        <p>
+          Prikaz ispunjava zaslon. Rubovi kadra mogu biti izvan prikaza; snimka zadržava odabrani
+          format.
+        </p>
+        @if (!focusAvailable) {
+          <p>Fokus na dodir nije dostupan kroz preglednik za ovu kameru.</p>
         }
         @if (facing === 'user') {
           <div class="line">
@@ -274,8 +276,8 @@
             <div>
               @for (h of [720, 1080, 2160]; track h) {
                 <button
-                  [disabled]="busy"
-                  [attr.aria-pressed]="videoHeight === h"
+                  [disabled]="busy || !modeAvailable(h, fps)"
+                  [attr.aria-pressed]="resolutionSelected(h)"
                   (click)="videoSettings(h, fps)"
                 >
                   {{ h === 2160 ? '4K' : h + 'p' }}
@@ -288,8 +290,8 @@
             <div>
               @for (f of [24, 30, 60]; track f) {
                 <button
-                  [disabled]="busy"
-                  [attr.aria-pressed]="fps === f"
+                  [disabled]="busy || !modeAvailable(videoHeight, f)"
+                  [attr.aria-pressed]="actualFps === f"
                   (click)="videoSettings(videoHeight, f)"
                 >
                   {{ f }}
@@ -297,6 +299,10 @@
               }
             </div>
           </div>
+          <p>
+            Stvarni prikaz: {{ actualModeLabel }}. Nedostupne kombinacije su onemogućene; FPS
+            spremljenog videa može biti niži.
+          </p>
         }
         @for (r of ranges; track r.key) {
           <label class="line"

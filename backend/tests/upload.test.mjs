@@ -661,7 +661,10 @@ try {
   check('expired codes and failed attempt limit', () => assert.ok(expiredCode.challenge));
   await db.prepare('DELETE FROM login_limits').run();
   const single = await call('/account/admin-nonce', {});
-  const auth = { credential: await sign('admin', single.nonce), dashboard: true };
+  const auth = {
+    credential: await sign('admin', single.nonce),
+    dashboard: true,
+  };
   const privileged = await call('/account/google', auth);
   assert.equal(privileged.role, 'admin');
   assert.equal((await call('/admin/organizers', undefined, privileged.token)).status, 200);
@@ -708,7 +711,11 @@ try {
   assert.equal(info.canCreate, false);
   assert.equal(info.packageGb, 10);
   assert.ok(!JSON.stringify(info).includes('internal-only'));
-  const details = { name: 'Package test', eventDate: '2032-01-01', retentionDays: 90 };
+  const details = {
+    name: 'Package test',
+    eventDate: '2032-01-01',
+    retentionDays: 90,
+  };
   assert.equal((await call(base + '/events', details, adminToken)).status, 403);
   assert.equal((await call(base + '/approve', {}, adminToken)).status, 200);
   assert.equal((await call(base + '/events', details, buyer.token)).status, 401);
@@ -803,6 +810,42 @@ try {
   assert.equal((await call(archive, undefined, own.token)).items.length, 0);
   check('owner-only archive, usage, expiry and rejected media', () =>
     assert.equal(report.totalPhotos, 1)
+  );
+  const ownerGallery = '/account/events/' + ownEvent.id + '/gallery';
+  const id = uploaded.data.id;
+  assert.equal((await call(ownerGallery)).status, 401);
+  assert.equal((await call(ownerGallery, undefined, buyer.token)).status, 404);
+  assert.equal((await call(ownerGallery, { action: 'show', ids: [id] }, buyer.token)).status, 404);
+  assert.equal((await call(ownerGallery + '?kind=video', undefined, own.token)).items.length, 0);
+  assert.equal(
+    (await call(ownerGallery + '?kind=photo', undefined, own.token)).items[0].hidden,
+    true
+  );
+  assert.equal((await call(archive + '?includeHidden=1', undefined, own.token)).items.length, 1);
+  const hiddenOriginal = await mf.dispatchFetch(url + original + '?includeHidden=1', {
+    headers: { Authorization: 'Bearer ' + own.token },
+  });
+  assert.equal(hiddenOriginal.status, 200);
+  assert.deepEqual(Buffer.from(await hiddenOriginal.arrayBuffer()), png);
+  assert.equal(
+    (await call(ownerGallery, { action: 'show', ids: [id, 999999] }, own.token)).status,
+    404
+  );
+  assert.equal((await call(ownerGallery, undefined, own.token)).items[0].hidden, true);
+  assert.equal((await call(ownerGallery, { action: 'show', ids: [id] }, own.token)).status, 200);
+  assert.equal((await call(archive, undefined, own.token)).items.length, 1);
+  assert.equal((await call(ownerGallery, { action: 'hide', ids: [id] }, own.token)).status, 200);
+  assert.equal((await call(archive, undefined, own.token)).items.length, 0);
+  const stored = await db.prepare('SELECT r2_key FROM photos WHERE id=?').bind(id).first();
+  assert.ok(await r2.head(stored.r2_key));
+  assert.equal((await call(ownerGallery, { action: 'delete', ids: [id] }, own.token)).status, 200);
+  assert.equal(await r2.head(stored.r2_key), null);
+  assert.equal((await call(ownerGallery, undefined, own.token)).items.length, 0);
+  assert.equal((await call('/account/me', undefined, own.token)).event.totalMedia, 0);
+  await db.prepare('UPDATE events SET is_active=0 WHERE id=?').bind(ownEvent.id).run();
+  assert.equal((await call(ownerGallery, undefined, own.token)).status, 404);
+  check('gallery ownership, media filters, hidden originals, moderation and R2 deletion', () =>
+    assert.ok(stored)
   );
   assert.equal((await call('/admin/logout', {}, adminToken)).status, 200);
   assert.equal((await call('/admin/organizers', undefined, adminToken)).status, 401);

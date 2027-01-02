@@ -2,20 +2,30 @@ import type { ArchiveItem } from './owner-archive';
 import { GoogleButtonComponent } from '../../core/google-button.component';
 import { ApiService } from '../../core/api.service';
 import { Router } from '@angular/router';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, ElementRef, OnInit, ViewChild, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
 import QRCode from 'qrcode';
 import { environment } from '../../../environments/environment';
-import { EventSummary } from '../../core/models';
+import { EventSummary, MediaKind } from '../../core/models';
 import { eventOptions } from '../../core/event-options';
 import { EventOptionsComponent } from '../admin/event-options.component';
 
 type Overview = EventSummary & {
   usedBytes?: number;
+  totalMedia?: number;
   unknownSize?: boolean;
   available?: boolean;
   expiresAt?: string | null;
+};
+type GalleryItem = ArchiveItem & {
+  url: string;
+  originalName: string | null;
+  kind: MediaKind;
+  guest: string | null;
+  message: string | null;
+  hidden: boolean;
+  uploaded: string;
 };
 const key = 'remoment.account';
 @Component({
@@ -72,14 +82,22 @@ export class AccountComponent implements OnInit {
   link = '';
   qr = '';
   ngOnInit() {
-    if (this.token) this.run(() => this.load());
+    if (this.token)
+      this.run(async () => {
+        await this.load();
+        if (this.galleryOpen) {
+          this.selected.clear();
+          this.groups = [];
+          await this.galleryPage();
+        }
+      });
   }
   private clear() {
     sessionStorage.removeItem(key);
     this.token = this.code = this.challenge = this.name = this.date = this.qr = this.link = '';
     this.canCreate = this.loaded = this.editing = false;
     this.settings = eventOptions();
-    this.groups = [];
+    this.resetGallery();
     this.event = null;
   }
   private async api<T>(path: string, body?: unknown): Promise<T> {
@@ -148,7 +166,8 @@ export class AccountComponent implements OnInit {
     await this.show(me.event);
   }
   async show(item: Overview | null) {
-    this.groups = [];
+    if (this.event?.id !== item?.id || item?.available === false || !item?.isActive)
+      this.resetGallery();
     this.event = item;
     this.editing = false;
     this.qr = '';
@@ -160,6 +179,7 @@ export class AccountComponent implements OnInit {
   edit() {
     if (!this.event && !this.canCreate) return;
     this.error = this.notice = '';
+    this.resetGallery();
     this.name = this.event?.name || '';
     this.date = this.event?.eventDate || '';
     this.settings = structuredClone(eventOptions(this.event?.options));
@@ -181,7 +201,165 @@ export class AccountComponent implements OnInit {
       window.scrollTo(0, 0);
     });
   }
+  galleryOpen = false;
+  galleryKind: MediaKind | 'all' = 'all';
+  readonly filters: { kind: MediaKind | 'all'; label: string }[] = [
+    { kind: 'all', label: 'Sve' },
+    { kind: 'photo', label: 'Fotografije' },
+    { kind: 'video', label: 'Videozapisi' },
+    { kind: 'audio', label: 'Glasovne poruke' },
+  ];
+  items: GalleryItem[] = [];
+  next: number | null = null;
+  selected = new Map<number, GalleryItem>();
+  preview: GalleryItem | null = null;
+  @ViewChild('galleryPreview', { static: true })
+  private galleryPreview!: ElementRef<HTMLDialogElement>;
   groups: ArchiveItem[][] = [];
+  archiveMode: 'all' | 'selected' = 'all';
+  private resetGallery() {
+    this.galleryOpen = false;
+    this.galleryKind = 'all';
+    this.items = [];
+    this.next = null;
+    this.selected.clear();
+    this.groups = [];
+    this.archiveMode = 'all';
+    this.closePreview();
+  }
+  get totalMedia() {
+    return this.event?.totalMedia ?? this.event?.totalPhotos ?? 0;
+  }
+  private async galleryPage(append = false) {
+    if (!this.event || !this.active) return;
+    if (append && !this.next) return;
+    const cursor = append ? '&before=' + this.next : '';
+    const data = await this.api<{ items: GalleryItem[]; next: number | null }>(
+      'events/' + this.event.id + '/gallery?kind=' + this.galleryKind + cursor
+    );
+    this.items = append ? [...this.items, ...data.items] : data.items;
+    this.next = data.next;
+  }
+  openGallery() {
+    this.run(async () => {
+      this.galleryOpen = true;
+      this.items = [];
+      this.next = null;
+      this.selected.clear();
+      this.invalidateSelectionZip();
+      await this.galleryPage();
+      setTimeout(() =>
+        document.getElementById('owner-gallery')?.scrollIntoView({ block: 'start' })
+      );
+    });
+  }
+  filterGallery(kind: MediaKind | 'all') {
+    this.run(async () => {
+      this.galleryKind = kind;
+      this.items = [];
+      this.next = null;
+      this.selected.clear();
+      this.invalidateSelectionZip();
+      await this.galleryPage();
+    });
+  }
+  moreGallery() {
+    this.run(() => this.galleryPage(true));
+  }
+  private invalidateSelectionZip() {
+    if (this.archiveMode === 'selected') this.groups = [];
+  }
+  selectItem(item: GalleryItem) {
+    this.invalidateSelectionZip();
+    if (this.selected.has(item.id)) this.selected.delete(item.id);
+    else this.selected.set(item.id, item);
+  }
+  get allSelected() {
+    return this.items.length > 0 && this.items.every((x) => this.selected.has(x.id));
+  }
+  selectLoaded() {
+    this.invalidateSelectionZip();
+    if (this.allSelected) this.items.forEach((x) => this.selected.delete(x.id));
+    else this.items.forEach((x) => this.selected.set(x.id, x));
+  }
+  showPreview(item: GalleryItem) {
+    this.preview = item;
+    this.galleryPreview.nativeElement.showModal();
+  }
+  closePreview() {
+    this.galleryPreview?.nativeElement.close();
+    this.preview = null;
+  }
+  moderate(action: 'hide' | 'show' | 'delete', items: GalleryItem[]) {
+    if (!this.event || !items.length || this.busy) return;
+    if (
+      action === 'delete' &&
+      !confirm('Trajno obrisati ' + items.length + ' uspomena? Ovo se ne može poništiti.')
+    )
+      return;
+    const path = 'events/' + this.event.id + '/gallery';
+    this.run(async () => {
+      if (items.length > 80)
+        throw new Error(
+          'Za skrivanje, prikaz ili brisanje odaberite najviše 80 uspomena odjednom.'
+        );
+      await this.api(path, { action, ids: items.map((x) => x.id) });
+      this.closePreview();
+      this.selected.clear();
+      this.groups = [];
+      await this.load();
+      await this.galleryPage();
+      this.notice =
+        action === 'delete'
+          ? 'Uspomene su obrisane.'
+          : action === 'hide'
+            ? 'Uspomene su skrivene iz galerije gostiju.'
+            : 'Uspomene su ponovno vidljive.';
+    });
+  }
+  moderateSelected(action: 'hide' | 'show' | 'delete') {
+    this.moderate(action, Array.from(this.selected.values()));
+  }
+  private async original(id: number) {
+    const response = await fetch(
+      environment.workerUrl +
+        '/account/events/' +
+        this.event?.id +
+        '/archive/' +
+        id +
+        '?includeHidden=1',
+      {
+        headers: { Authorization: 'Bearer ' + this.token },
+        redirect: 'error',
+      }
+    );
+    if (response.status === 401) {
+      this.clear();
+      throw new Error('Prijava je istekla. Prijavite se ponovno.');
+    }
+    return response;
+  }
+  private downloadBlob(blob: Blob, name: string) {
+    const a = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    a.href = url;
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+  downloadItem(item: GalleryItem) {
+    this.run(async () => {
+      const response = await this.original(item.id);
+      if (!response.ok) throw new Error('Datoteka nije dostupna.');
+      const blob = await response.blob();
+      if (!blob.size || (item.bytes && blob.size !== item.bytes))
+        throw new Error('Preuzimanje nije dovršeno.');
+      this.downloadBlob(blob, item.originalName || 'uspomena-' + item.id);
+    });
+  }
+  archiveSelected() {
+    if (this.selected.size) this.archive(undefined, Array.from(this.selected.values()));
+  }
   progress = '';
   get active() {
     return !!this.event?.isActive && this.event.available !== false;
@@ -195,7 +373,7 @@ export class AccountComponent implements OnInit {
     }
     return bytes.toLocaleString('hr-HR', { maximumFractionDigits: 2 }) + ' ' + units[i];
   }
-  archive(part?: number) {
+  archive(part?: number, selection?: ArchiveItem[]) {
     const event = this.event;
     if (!event || !this.active) return;
     const path = 'events/' + event.id + '/archive';
@@ -204,13 +382,19 @@ export class AccountComponent implements OnInit {
         this.progress = 'Pripremam popis…';
         const { makeZip, splitArchive } = await import('./owner-archive');
         if (part === undefined) {
-          const files: ArchiveItem[] = [];
-          let cursor = 0;
-          for (;;) {
-            const { items } = await this.api<{ items: ArchiveItem[] }>(path + '?after=' + cursor);
-            files.push(...items);
-            if (items.length < 500) break;
-            cursor = items[items.length - 1].id;
+          this.archiveMode = selection ? 'selected' : 'all';
+          this.groups = [];
+          const files: ArchiveItem[] = selection ? [...selection] : [];
+          if (!selection) {
+            let cursor = 0;
+            for (;;) {
+              const { items } = await this.api<{ items: ArchiveItem[] }>(
+                path + '?after=' + cursor + '&includeHidden=1'
+              );
+              files.push(...items);
+              if (items.length < 500) break;
+              cursor = items[items.length - 1].id;
+            }
           }
           this.groups = splitArchive(files);
           if (!files.length) throw new Error('Nema dostupnih uspomena.');
@@ -220,26 +404,18 @@ export class AccountComponent implements OnInit {
         const items = this.groups[index];
         const blob = await makeZip(
           items,
-          async (id) => {
-            const response = await fetch(environment.workerUrl + '/account/' + path + '/' + id, {
-              headers: { Authorization: 'Bearer ' + this.token },
-              redirect: 'error',
-            });
-            if (response.status === 401) {
-              this.clear();
-              throw new Error('Prijava je istekla. Prijavite se ponovno.');
-            }
-            return response;
-          },
+          (id) => this.original(id),
           (n) => (this.progress = 'Pripremam ZIP · ' + n + ' / ' + items.length)
         );
-        const a = document.createElement('a');
-        const url = URL.createObjectURL(blob);
-        a.href = url;
-        a.download = 'ReMoment-' + event.id + '-' + (index + 1) + '.zip';
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 60000);
-        this.notice = 'Pokrenuto je preuzimanje datoteke ' + a.download + '.';
+        const filename =
+          'ReMoment-' +
+          event.id +
+          (this.archiveMode === 'selected' ? '-odabir' : '') +
+          '-' +
+          (index + 1) +
+          '.zip';
+        this.downloadBlob(blob, filename);
+        this.notice = 'Pokrenuto je preuzimanje datoteke ' + filename + '.';
       } finally {
         this.progress = '';
       }

@@ -147,12 +147,10 @@
             </div>
             <div class="numbers">
               <div>
-                <b>{{ event.totalPhotos }}</b
-                >Uspomene
+                <b>{{ totalMedia }}</b>Uspomene
               </div>
               <div>
-                <b>{{ event.guestCount }}</b
-                >Na popisu gostiju
+                <b>{{ event.guestCount }}</b>Na popisu gostiju
               </div>
             </div>
             <div class="line">
@@ -183,10 +181,18 @@
               </span>
             </div>
             @if (active) {
-              <button class="primary" [disabled]="busy || !event.totalPhotos" (click)="archive()">
-                {{ progress || (groups.length > 1 ? 'Osvježi ZIP popis' : 'Preuzmi uspomene ↓') }}
+              <button class="primary" [disabled]="busy" (click)="openGallery()">
+                Upravljaj uspomenama →
               </button>
-              @if (groups.length > 1) {
+              <button [disabled]="busy || !totalMedia" (click)="archive()">
+                {{
+                  (archiveMode === 'all' && progress) ||
+                    (archiveMode === 'all' && groups.length > 1
+                      ? 'Osvježi ZIP popis'
+                      : 'Preuzmi uspomene ↓')
+                }}
+              </button>
+              @if (archiveMode === 'all' && groups.length > 1) {
                 <p>Preuzmi svaki dio zasebno. Svaki ZIP možeš otvoriti samostalno.</p>
                 <div class="volumes">
                   @for (group of groups; track $index) {
@@ -198,8 +204,8 @@
               } @else {
                 <p>
                   {{
-                    event.totalPhotos
-                      ? 'Fotografije, videozapisi i glasovne poruke u ZIP formatu.'
+                    totalMedia
+                      ? 'Sve uspomene, uključujući skrivene, u ZIP formatu.'
                       : 'Preuzimanje će biti dostupno nakon prve uspomene.'
                   }}
                 </p>
@@ -224,6 +230,122 @@
           }
         </section>
       </div>
+      @if (galleryOpen && active) {
+        <section class="gallery" id="owner-gallery">
+          <div class="gallery-heading">
+            <div>
+              <small>Galerija događaja</small>
+              <h2>Vaše uspomene</h2>
+            </div>
+            <button [disabled]="busy" (click)="galleryOpen = false">Zatvori</button>
+          </div>
+          <div class="gallery-filters">
+            @for (filter of filters; track filter.kind) {
+              <button
+                [disabled]="busy"
+                [attr.aria-pressed]="galleryKind === filter.kind"
+                (click)="filterGallery(filter.kind)"
+              >
+                {{ filter.label }}
+              </button>
+            }
+          </div>
+          <div class="gallery-toolbar">
+            <button [disabled]="busy || !items.length" (click)="selectLoaded()">
+              {{ allSelected ? 'Poništi odabir' : 'Označi učitane' }}
+            </button>
+            <span>{{ selected.size }} odabrano</span>
+            @if (selected.size) {
+              <button class="primary" [disabled]="busy" (click)="archiveSelected()">
+                ZIP odabranih ↓
+              </button>
+              <button [disabled]="busy" (click)="moderateSelected('hide')">Sakrij</button>
+              <button [disabled]="busy" (click)="moderateSelected('show')">Prikaži</button>
+              <button class="danger" [disabled]="busy" (click)="moderateSelected('delete')">
+                Obriši
+              </button>
+            }
+          </div>
+          @if (archiveMode === 'selected' && (progress || groups.length > 1)) {
+            @if (progress) {
+              <p role="status">{{ progress }}</p>
+            }
+            @if (groups.length > 1) {
+              <p>Odabrane uspomene podijeljene su u {{ groups.length }} ZIP datoteke.</p>
+              <div class="volumes">
+                @for (group of groups; track $index) {
+                  <button [disabled]="busy" (click)="archive($index)">
+                    ZIP {{ $index + 1 }} / {{ groups.length }}
+                  </button>
+                }
+              </div>
+            }
+          }
+          @if (busy && !items.length) {
+            <p>Učitavanje…</p>
+          } @else if (!items.length) {
+            <p>Još nema uspomena u ovoj kategoriji.</p>
+          }
+          <div class="gallery-grid">
+            @for (item of items; track item.id) {
+              <article [class.selected]="selected.has(item.id)">
+                <button
+                  class="media-preview"
+                  (click)="showPreview(item)"
+                  [attr.aria-label]="'Pregled uspomene ' + item.id"
+                  [disabled]="busy"
+                >
+                  @if (item.kind === 'photo') {
+                    <img
+                      [src]="item.url"
+                      loading="lazy"
+                      decoding="async"
+                      referrerpolicy="no-referrer"
+                      alt=""
+                    />
+                  } @else {
+                    <span class="media-symbol" aria-hidden="true">{{
+                      item.kind === 'video' ? '▷' : '♫'
+                    }}</span>
+                    <span>{{ item.kind === 'video' ? 'Video' : 'Glasovna poruka' }}</span>
+                  }
+                  @if (item.hidden) {
+                    <span class="hidden-media">Skriveno</span>
+                  }
+                </button>
+                <div class="media-info">
+                  <label
+                    ><input
+                      type="checkbox"
+                      [checked]="selected.has(item.id)"
+                      [disabled]="busy"
+                      (change)="selectItem(item)"
+                    /><span>{{ item.guest || 'Gost' }}</span></label
+                  >
+                  <span>{{ item.bytes ? size(item.bytes) : 'Nepoznata veličina' }}</span>
+                  <button
+                    class="download"
+                    (click)="downloadItem(item)"
+                    [disabled]="busy"
+                    [attr.aria-label]="'Preuzmi uspomenu ' + item.id"
+                  >
+                    ↓
+                  </button>
+                </div>
+              </article>
+            }
+          </div>
+          @if (next) {
+            <button [disabled]="busy" (click)="moreGallery()">Učitaj još</button>
+          }
+          @if (notice) {
+            <p role="status">{{ notice }}</p>
+          }
+          @if (error) {
+            <p role="alert">{{ error }}</p>
+          }
+        </section>
+      }
     } @else if (!canCreate) {
       <section class="empty">
         <small>Moj račun</small>
@@ -245,11 +367,48 @@
         <button class="primary" (click)="edit()" [disabled]="busy">+ Novi događaj</button>
       </section>
     }
-    @if (notice) {
+    @if (notice && !galleryOpen) {
       <p role="status">{{ notice }}</p>
     }
-    @if (error) {
+    @if (error && !galleryOpen) {
       <p role="alert">{{ error }}</p>
     }
   }
 </main>
+
+<dialog
+  #galleryPreview
+  class="gallery-preview"
+  aria-label="Pregled uspomene"
+  (cancel)="closePreview()"
+>
+  @if (preview; as item) {
+    <div class="gallery-heading">
+      <strong>{{ item.guest || 'Gost' }}</strong>
+      <button (click)="closePreview()" aria-label="Zatvori pregled">×</button>
+    </div>
+    @if (item.kind === 'photo') {
+      <img [src]="item.url" alt="Uspomena gosta" referrerpolicy="no-referrer" />
+    } @else if (item.kind === 'video') {
+      <video [src]="item.url" controls playsinline preload="metadata"></video>
+    } @else {
+      <audio [src]="item.url" controls preload="metadata"></audio>
+    }
+    @if (item.message) {
+      <p>{{ item.message }}</p>
+    }
+    <div class="gallery-toolbar">
+      <button class="primary" [disabled]="busy" (click)="downloadItem(item)">Preuzmi ↓</button>
+      <button [disabled]="busy" (click)="moderate(item.hidden ? 'show' : 'hide', [item])">
+        {{ item.hidden ? 'Prikaži gostima' : 'Sakrij gostima' }}
+      </button>
+      <button class="danger" [disabled]="busy" (click)="moderate('delete', [item])">Obriši</button>
+    </div>
+    @if (error) {
+      <p role="alert">{{ error }}</p>
+    }
+    @if (notice) {
+      <p role="status">{{ notice }}</p>
+    }
+  }
+</dialog>

@@ -18,6 +18,7 @@ base=f'http://127.0.0.1:{server.server_port}'
 event=None
 approved=False
 multipart=False
+media=[dict(id=i,kind=k,mime=m,bytes=3,url='https://mock-r2.invalid/photo.jpg',guest='Gost '+str(i),originalName='uspomena-'+str(i),hidden=False,uploaded='2030-10-10') for i,k,m in [(1,'photo','image/jpeg'),(2,'audio','audio/webm'),(3,'video','video/mp4')]]
 def api(route):
     global event
     request=route.request
@@ -28,8 +29,21 @@ def api(route):
     elif path=='verify': data={'token':'test-token'}
     else:
         assert request.headers.get('authorization')=='Bearer test-token'
-        if path.startswith('events/42/archive?'):
-            data={'items':[dict(id=i,mime=m,bytes=80000000 if multipart else 3) for i,m in enumerate(['image/jpeg','audio/webm','video/mp4'],1)]}
+        if path.startswith('events/42/gallery?'):
+            kind=path.split('kind=')[-1].split('&')[0]
+            data={'items':[x for x in media if kind=='all' or x['kind']==kind],'next':None}
+        elif path=='events/42/gallery':
+            payload=request.post_data_json
+            for item in media[:]:
+                if item['id'] in payload['ids']:
+                    if payload['action']=='delete': media.remove(item)
+                    else: item['hidden']=payload['action']=='hide'
+            event['totalMedia']=len(media)
+            event['totalPhotos']=sum(not x['hidden'] for x in media)
+            data={'ok':True}
+        elif path.startswith('events/42/archive?'):
+            assert 'includeHidden=1' in path
+            data={'items':[dict(id=x['id'],mime=x['mime'],bytes=80000000 if multipart else x['bytes']) for x in media]}
         elif path.startswith('events/42/archive/'):
             return route.fulfill(body=b'abc',headers={'Access-Control-Allow-Origin':'*'})
         elif path.startswith('events'):
@@ -44,6 +58,8 @@ with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH') or None,args=['--no-sandbox'])
     page=browser.new_page(viewport={'width':375,'height':812})
     page.on('pageerror',lambda e: print(e))
+    page.on('dialog',lambda dialog:dialog.accept())
+    page.route('https://mock-r2.invalid/**',lambda r:r.fulfill(status=200,body=b'abc',content_type='image/jpeg'))
     page.route('https://fonts.**',lambda route:route.abort())
     page.route('https://accounts.google.com/**',lambda r:r.abort())
     page.route('**/account/**',api)
@@ -111,12 +127,36 @@ with sync_playwright() as p:
     click('Preuzmi uspomene')
     expect(page.get_by_role('button',name='ZIP 3 / 3')).to_be_visible()
     fits()
+    multipart=False
+    click('Upravljaj uspomenama')
+    expect(page.locator('.gallery-grid article')).to_have_count(3)
+    fits()
+    page.get_by_role('button',name='Videozapisi',exact=True).click()
+    expect(page.locator('.gallery-grid article')).to_have_count(1)
+    page.locator('.gallery-grid input').check()
+    with page.expect_download() as result:
+        click('ZIP odabranih')
+    with zipfile.ZipFile(result.value.path()) as archive:
+        assert archive.namelist()==['uspomena-3.mp4']
+        assert archive.read('uspomena-3.mp4')==b'abc'
+    click('Sakrij')
+    expect(page.locator('.hidden-media')).to_have_text('Skriveno')
+    page.locator('.gallery-grid input').check()
+    page.get_by_role('button',name='Prikaži',exact=True).click()
+    expect(page.locator('.hidden-media')).to_have_count(0)
+    with page.expect_download() as single:
+        click('Preuzmi uspomenu 3')
+    assert Path(single.value.path()).read_bytes()==b'abc'
+    page.locator('.gallery-grid input').check()
+    page.get_by_role('button',name='Obriši',exact=True).click()
+    expect(page.locator('.gallery-grid article')).to_have_count(0)
+    assert len(media)==2
     event['available']=False
     click('Osvježi ↻')
     expect(page.get_by_text('Galerija je istekla',exact=False)).to_be_visible()
     expect(page.get_by_role('button',name='Preuzmi uspomene')).to_have_count(0)
     click('Odjava')
     expect(page.locator('[name=email]')).to_be_visible()
-    print('PASS account flow, QR, refresh, settings and logout')
+    print('PASS account flow, ZIP (all/selected), gallery filters, hide/show, original download, deletion and logout')
     browser.close()
 server.shutdown()
