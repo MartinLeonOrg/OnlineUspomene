@@ -1,3 +1,4 @@
+import { ArrowIconComponent } from '../../core/arrow-icon.component';
 import { eventOptions } from '../../core/event-options';
 import { VideoEditorComponent } from './video-editor.component';
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
@@ -34,7 +35,7 @@ const PALETTE = {
     '(keydown)': 'lightbox && navigate($event)',
   },
   standalone: true,
-  imports: [NgStyle, CameraCaptureComponent, VideoEditorComponent],
+  imports: [ArrowIconComponent, NgStyle, CameraCaptureComponent, VideoEditorComponent],
   templateUrl: './event.component.html',
   styleUrl: './event.component.scss',
 })

@@ -3,14 +3,14 @@
     <div class="nav-container">
       <a href="/" class="logo">
         <span class="logo-mark">✦</span>
-        <span>ReMoment </span>
+        <span>ReMoment</span>
       </a>
 
       <div class="nav-links">
         <a href="#dizajn">Dizajn</a>
         <a href="#cjenik">Cjenik</a>
         <a href="#kontakt">Kontakt</a>
-        <a href="#demo">Demo</a>
+        <a href="/demo">Demo</a>
         <a href="/dashboard">Moj račun</a>
       </div>
     </div>
@@ -23,22 +23,25 @@
 
       <div class="hero-content">
         <h1>
-          Uspomena koja
+          Uspomene koje
           <br />
-          <span>se pamti.</span>
+          <span>ostaju.</span>
         </h1>
 
         <p class="hero-description">
-          Kreiramo moderne pozivnice i digitalne uspomene koje ostavljaju dojam i traju zauvijek.
+          Sve fotografije i videozapisi gostiju u jednoj galeriji. Podijeli QR kod i prikupi
+          uspomene bez instalacije aplikacije.
         </p>
 
         <div class="hero-buttons">
           <a href="/dashboard" class="btn btn-primary">
             Kreiraj događaj
-            <span>→</span>
+            <app-arrow-icon />
           </a>
 
-          <a href="#dizajn" class="btn btn-secondary"> Pogledaj radove </a>
+          <a href="/demo" class="btn btn-secondary"
+            >Pogledaj demo <app-arrow-icon direction="up-right"
+          /></a>
         </div>
       </div>
 
@@ -55,26 +58,11 @@
         </div>
       </div>
     </section>
-    <section class="stats">
-      <div>
-        <strong>5 GB</strong>
-        <span>Prostora</span>
-      </div>
-
-      <div>
-        <strong>30 dana</strong>
-        <span>čuvanja slika</span>
-      </div>
-
-      <div>
-        <strong>Izvorna</strong>
-        <span>kvaliteta slika</span>
-      </div>
-
-      <div>
-        <strong>24/7</strong>
-        <span>Podrška</span>
-      </div>
+    <section class="stats" aria-label="Prednosti">
+      <div><strong>QR kod</strong><span>Brz pristup za goste</span></div>
+      <div><strong>Bez aplikacije</strong><span>Izravno iz preglednika</span></div>
+      <div><strong>Jedna galerija</strong><span>Fotografije i videozapisi</span></div>
+      <div><strong>ZIP</strong><span>Preuzimanje za organizatora</span></div>
     </section>
 
     <section class="invitations-section" id="dizajn">
@@ -96,11 +84,8 @@
 
           <div class="invitation-info">
             <div>
-              <span>01</span>
               <h3>Elegant</h3>
             </div>
-
-            <span class="invitation-arrow">↗</span>
           </div>
         </article>
 
@@ -111,11 +96,8 @@
 
           <div class="invitation-info">
             <div>
-              <span>02</span>
               <h3>Moments</h3>
             </div>
-
-            <span class="invitation-arrow">↗</span>
           </div>
         </article>
 
@@ -126,11 +108,8 @@
 
           <div class="invitation-info">
             <div>
-              <span>03</span>
               <h3>Forever</h3>
             </div>
-
-            <span class="invitation-arrow">↗</span>
           </div>
         </article>
       </div>
@@ -156,8 +135,6 @@
       <div class="process-grid">
         <!-- 01 -->
         <article class="process-card">
-          <div class="process-number">01</div>
-
           <div class="process-icon">
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -196,8 +173,6 @@
 
         <!-- 02 -->
         <article class="process-card featured-process">
-          <div class="process-number">02</div>
-
           <div class="process-icon">
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -229,8 +204,6 @@
 
         <!-- 03 -->
         <article class="process-card">
-          <div class="process-number">03</div>
-
           <div class="process-icon">
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -258,40 +231,6 @@
           </p>
         </article>
       </div>
-
-      <div class="memory-banner">
-        <div class="memory-banner-content">
-          <span class="memory-label">SVE USPOMENE NA JEDNOM MJESTU</span>
-
-          <h3>
-            Tvoj događaj iz
-            <br />
-            <em>svih pogleda.</em>
-          </h3>
-
-          <p>
-            Gosti vide događaj svojim očima. ReMoment ti omogućuje da vidiš sve te trenutke na
-            jednom mjestu.
-          </p>
-        </div>
-
-        <div class="memory-stats">
-          <div>
-            <strong>100%</strong>
-            <span>puna kvaliteta</span>
-          </div>
-
-          <div>
-            <strong>∞</strong>
-            <span>uspomena</span>
-          </div>
-
-          <div>
-            <strong>1</strong>
-            <span>galerija</span>
-          </div>
-        </div>
-      </div>
     </section>
     <section class="pricing" id="cjenik">
       <div class="section-heading">
@@ -308,18 +247,18 @@
         <div class="price-card">
           <span>OSNOVNI PAKET</span>
 
-          <h3>9.99 €</h3>
+          <h3>9,99 €</h3>
 
           <div class="price-features">
             <p>Jedan od gotovih dizajna pozivnica.</p>
             <p>Jedinstveni QR kod za događaj.</p>
             <p>Gosti mogu učitati fotografije.</p>
-            <p>Fotografije u punoj kvaliteti.</p>
-            <p>Preuzimanje fotografija.</p>
+            <p>Fotografije i videozapisi u galeriji.</p>
+            <p>ZIP preuzimanje za organizatora.</p>
             <p>Galerija dostupna 30 dana.</p>
           </div>
 
-          <a href="#kontakt">Odaberi paket →</a>
+          <a href="#kontakt">Odaberi paket <app-arrow-icon /></a>
         </div>
 
         <!-- STANDARD -->
@@ -328,7 +267,7 @@
 
           <span>STANDARD PAKET</span>
 
-          <h3>13.99 €</h3>
+          <h3>13,99 €</h3>
 
           <div class="previous-package">
             <span>✓</span>
@@ -341,14 +280,14 @@
             <p>Galerija dostupna 90 dana.</p>
           </div>
 
-          <a href="#kontakt">Odaberi paket →</a>
+          <a href="#kontakt">Odaberi paket <app-arrow-icon /></a>
         </div>
 
         <!-- PREMIUM -->
         <div class="price-card">
           <span>PREMIUM PAKET</span>
 
-          <h3>17.99 €</h3>
+          <h3>17,99 €</h3>
 
           <div class="previous-package">
             <span>✓</span>
@@ -360,7 +299,7 @@
             <p>Napredna personalizacija.</p>
           </div>
 
-          <a href="#kontakt">Kontaktiraj nas →</a>
+          <a href="#kontakt">Kontaktiraj nas <app-arrow-icon /></a>
         </div>
       </div>
     </section>
@@ -368,7 +307,7 @@
     <section class="contact-section" id="kontakt">
       <div class="contact-wrapper">
         <div class="contact-info">
-          <span class="contact-label">03 — KONTAKT</span>
+          <span class="contact-label">KONTAKT</span>
 
           <h2>
             Želiš prilagoditi
@@ -428,39 +367,15 @@
           <p role="status" *ngIf="contactMessage">{{ contactMessage }}</p>
           <button type="submit" class="contact-submit">
             Pošalji upit
-            <span>↗</span>
+            <app-arrow-icon direction="up-right" />
           </button>
         </form>
       </div>
     </section>
-    <section class="demo-section" id="demo">
-      <div class="demo-content">
-        <span class="demo-label">ReMoment — DEMO</span>
-
-        <h2>
-          Tvoj događaj.
-          <br />
-          <em>Vaše uspomene.</em>
-        </h2>
-
-        <p>
-          Pogledaj kako ReMoment pretvara svaki događaj u zajedničku kolekciju uspomena koje ostaju
-          zauvijek.
-        </p>
-
-        <a href="/demo" class="demo-button">
-          Pogledaj demo
-          <span>↗</span>
-        </a>
-      </div>
-
-      <div class="demo-decoration decoration-one"></div>
-      <div class="demo-decoration decoration-two"></div>
-    </section>
   </main>
 
   <footer>
-    <span>© 2026 Momento</span>
-    <span>Made with intention.</span>
+    <span>© {{ year }} ReMoment</span>
+    <a href="/dashboard">Moj račun <app-arrow-icon direction="up-right" /></a>
   </footer>
 </div>

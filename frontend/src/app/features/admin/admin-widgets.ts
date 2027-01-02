@@ -1,3 +1,4 @@
+import { ArrowIconComponent } from '../../core/arrow-icon.component';
 import { eventOptions } from '../../core/event-options';
 import { EventOptionsComponent } from './event-options.component';
 import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
@@ -207,7 +208,7 @@ export class EditEventModalComponent implements OnChanges {
 @Component({
   selector: 'app-qr-modal',
   standalone: true,
-  imports: [QrPrintComponent],
+  imports: [QrPrintComponent, ArrowIconComponent],
   templateUrl: './qr-modal.component.html',
   styles: [hostStyle],
 })

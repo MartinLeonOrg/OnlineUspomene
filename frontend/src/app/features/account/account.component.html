@@ -3,7 +3,7 @@
   @if (token) {
     <button [disabled]="busy" (click)="logout()">Odjava</button>
   } @else {
-    <a href="/demo">Pogledaj demo ↗</a>
+    <a href="/demo">Pogledaj demo <app-arrow-icon direction="up-right" /></a>
   }
 </header>
 <main>
@@ -38,7 +38,10 @@
                 [disabled]="busy"
             /></label>
             <button class="primary" [disabled]="busy">
-              {{ busy ? 'Šaljemo…' : 'Pošalji kod →' }}
+              {{ busy ? 'Šaljemo…' : 'Pošalji kod' }}
+              @if (!busy) {
+                <app-arrow-icon />
+              }
             </button>
           </form>
         } @else {
@@ -258,7 +261,9 @@
               }
               <button (click)="copy()" [disabled]="busy">Kopiraj poveznicu</button>
             </div>
-            <a [href]="link" target="_blank" rel="noopener">Otvori stranicu za goste ↗</a>
+            <a [href]="link" target="_blank" rel="noopener"
+              >Otvori stranicu za goste <app-arrow-icon direction="up-right"
+            /></a>
           </div>
         </section>
       }
@@ -270,7 +275,10 @@
               <h2>{{ event.name }} · uspomene</h2>
             </div>
             <button class="primary" [disabled]="busy || !totalMedia" (click)="archive()">
-              {{ archiveMode === 'all' && progress ? progress : 'Preuzmi sve (ZIP) ↓' }}
+              {{ archiveMode === 'all' && progress ? progress : 'Preuzmi sve (ZIP)' }}
+              @if (!(archiveMode === 'all' && progress)) {
+                <app-arrow-icon direction="down" />
+              }
             </button>
           </div>
           <div class="gallery-filters">
@@ -291,7 +299,7 @@
             <span>{{ selected.size }} odabrano</span>
             @if (selected.size) {
               <button class="primary" [disabled]="busy" (click)="archiveSelected()">
-                ZIP odabranih ↓
+                ZIP odabranih <app-arrow-icon direction="down" />
               </button>
               <button [disabled]="busy" (click)="moderateSelected('hide')">Sakrij</button>
               <button [disabled]="busy" (click)="moderateSelected('show')">Prikaži</button>
@@ -365,7 +373,7 @@
                     [disabled]="busy"
                     [attr.aria-label]="'Preuzmi uspomenu ' + item.id"
                   >
-                    ↓
+                    <app-arrow-icon direction="down" />
                   </button>
                 </div>
               </article>
@@ -440,7 +448,9 @@
       <p>{{ item.message }}</p>
     }
     <div class="gallery-toolbar">
-      <button class="primary" [disabled]="busy" (click)="downloadItem(item)">Preuzmi ↓</button>
+      <button class="primary" [disabled]="busy" (click)="downloadItem(item)">
+        Preuzmi <app-arrow-icon direction="down" />
+      </button>
       <button [disabled]="busy" (click)="moderate(item.hidden ? 'show' : 'hide', [item])">
         {{ item.hidden ? 'Prikaži gostima' : 'Sakrij gostima' }}
       </button>

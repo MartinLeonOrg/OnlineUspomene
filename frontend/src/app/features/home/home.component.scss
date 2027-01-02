@@ -4,3 +4,39 @@
     display: none;
   }
 }
+
+/* Smaller, useful highlights rather than capacity or decorative marketing numbers. */
+.stats strong {
+  font-size: clamp(18px, 2.2vw, 25px);
+  letter-spacing: -0.02em;
+}
+.stats div {
+  padding: 18px 22px;
+}
+.price-card a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+}
+footer a {
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+}
+.contact-submit app-arrow-icon,
+.btn app-arrow-icon {
+  font-size: 1.15em;
+}
+@media (max-width: 600px) {
+  .stats div {
+    padding: 14px 12px;
+  }
+  .stats strong {
+    font-size: 18px;
+  }
+  footer {
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+}

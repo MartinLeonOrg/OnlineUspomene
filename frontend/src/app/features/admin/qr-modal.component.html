@@ -41,7 +41,9 @@
     </div>
 
     <div class="modal-actions">
-      <button class="secondary" (click)="downloadPng()">Preuzmi QR (PNG) ↓</button>
+      <button class="secondary" (click)="downloadPng()">
+        Preuzmi QR (PNG) <app-arrow-icon direction="down" />
+      </button>
     </div>
 
     <app-qr-print [name]="event.name" [date]="event.eventDate" [link]="link" />

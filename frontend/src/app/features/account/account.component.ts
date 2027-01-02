@@ -1,3 +1,4 @@
+import { ArrowIconComponent } from '../../core/arrow-icon.component';
 import type { ArchiveItem } from './owner-archive';
 import { GoogleButtonComponent } from '../../core/google-button.component';
 import { ApiService } from '../../core/api.service';
@@ -32,7 +33,14 @@ const key = 'remoment.account';
 @Component({
   selector: 'app-account',
   standalone: true,
-  imports: [GoogleButtonComponent, FormsModule, DatePipe, EventOptionsComponent, QrPrintComponent],
+  imports: [
+    ArrowIconComponent,
+    GoogleButtonComponent,
+    FormsModule,
+    DatePipe,
+    EventOptionsComponent,
+    QrPrintComponent,
+  ],
   templateUrl: './account.component.html',
   styleUrl: './account.component.scss',
 })

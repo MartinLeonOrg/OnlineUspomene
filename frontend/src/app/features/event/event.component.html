@@ -306,7 +306,7 @@
                 <h2>Foto izazovi</h2>
                 <p>Izaberi zadatak i podijeli svoj kadar.</p>
                 @for (t of o.challenges; track t) {
-                  <button (click)="selectUpload('photo', t)">{{ t }} <span>→</span></button>
+                  <button (click)="selectUpload('photo', t)">{{ t }} <app-arrow-icon /></button>
                 }
               </section>
             }
@@ -328,7 +328,9 @@
 
       @if (view === 'book' && o.book) {
         <section class="guest-panel book">
-          <button [ngStyle]="backBtn()" (click)="setView('home')">← Natrag</button>
+          <button [ngStyle]="backBtn()" (click)="setView('home')">
+            <app-arrow-icon direction="left" /> Natrag
+          </button>
           <h2>Knjiga dojmova</h2>
           <p>
             Poruka i potpis vidljivi su gostima s poveznicom. Nova poruka zamjenjuje prethodnu iz
@@ -365,7 +367,7 @@
             [disabled]="isUploading || editorOpen"
             [ngStyle]="backBtn()"
           >
-            ← Povratak
+            <app-arrow-icon direction="left" /> Povratak
           </button>
           <div style="text-align: center; margin-bottom: 32px">
             <div
@@ -831,7 +833,9 @@
 
       @if (view === 'gallery') {
         <div class="guest-panel" style="padding-top: 40px">
-          <button (click)="setView('home')" [ngStyle]="backBtn()">← Natrag</button>
+          <button (click)="setView('home')" [ngStyle]="backBtn()">
+            <app-arrow-icon direction="left" /> Natrag
+          </button>
           <div style="text-align: center; margin-bottom: 28px">
             <div
               style="

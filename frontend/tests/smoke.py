@@ -116,7 +116,7 @@ with sync_playwright() as p:
     approved=False
     page.route('https://accounts.google.com/gsi/client',lambda r:r.fulfill(content_type='application/javascript',body='''window.google={accounts:{id:{initialize(o){this.opts=o},renderButton(el){let b=document.createElement("button");b.textContent="Test Google";b.onclick=()=>this.opts.callback({credential:"mock"});el.append(b)}}}}'''))
     page.goto(base)
-    expect(page.get_by_text('Uspomena koja',exact=False)).to_be_visible()
+    expect(page.get_by_text('Uspomene koje',exact=False)).to_be_visible()
     page.get_by_role('button',name='Pošalji upit').click()
     expect(page.get_by_text('Kontakt forma još nije povezana',exact=False)).to_be_visible()
     page.goto(base+'/demo')
@@ -163,7 +163,7 @@ with sync_playwright() as p:
                 text += String.fromCharCode(...bytes.subarray(i,i+32768));
             return btoa(text);
         }'''))
-    page.get_by_role('button',name='← Povratak').click()
+    page.get_by_role('button',name='Povratak').click()
     page.get_by_role('button',name='Dodaj video',exact=True).click()
     page.locator('input[type=file]').evaluate('''el => {
         const dt = new DataTransfer();
@@ -187,7 +187,7 @@ with sync_playwright() as p:
     assert video_request.value.headers['content-type']=='video/mp4'
     assert last_blob() == (fixtures/'video.mp4').read_bytes()
     expect(page.get_by_text('Vaše uspomene uspješno su dodane',exact=False)).to_be_visible()
-    page.get_by_role('button',name='← Povratak').click()
+    page.get_by_role('button',name='Povratak').click()
     expect(page.get_by_role('button',name='Snimi glasovnu poruku')).to_have_count(0)
     # Live camera uses the actual stream dimensions and leaves the guest in
     # control of uploading. The fake device is only for local browser testing.
@@ -243,7 +243,7 @@ with sync_playwright() as p:
     if os.environ.get('CAMERA_TEST_PHOTO'):
         Path(os.environ['CAMERA_TEST_PHOTO']).write_bytes(photo_bytes)
     expect(page.get_by_text('Vaše uspomene uspješno su dodane',exact=False)).to_be_visible()
-    page.get_by_role('button',name='← Povratak').click()
+    page.get_by_role('button',name='Povratak').click()
     page.get_by_role('button',name='Dodaj video',exact=True).click()
     page.get_by_role('button',name='Snimi video kamerom').click()
     page.wait_for_function("document.querySelector('.viewfinder')?.videoWidth > 0")
@@ -398,7 +398,7 @@ with sync_playwright() as p:
     page.get_by_label('Čestitka').fill('Sretno!')
     page.get_by_role('button',name='Objavi kao Nina').click()
     expect(page.locator('.book article')).to_contain_text('Sretno!')
-    page.get_by_role('button',name='← Natrag').click()
+    page.get_by_role('button',name='Natrag').click()
     page.get_by_role('button',name='Prvi ples').click()
     expect(page.locator('.challenge')).to_contain_text('Prvi ples')
     page.get_by_role('button',name='Fotografiraj kamerom').click()

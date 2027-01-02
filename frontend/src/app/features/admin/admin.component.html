@@ -235,7 +235,9 @@
                       }
                       <button [disabled]="busy" (click)="openPlan(user)">Paket</button>
                       @if (user.eventId) {
-                        <button [disabled]="busy" (click)="openUserEvent(user)">Događaj →</button>
+                        <button [disabled]="busy" (click)="openUserEvent(user)">
+                          Događaj <app-arrow-icon />
+                        </button>
                       }
                       @if (user.extensionDays) {
                         <button [disabled]="busy" (click)="dismissRequest(user, 'extension')">
@@ -282,10 +284,10 @@
               }
               @if (activePage === 'dashboard') {
                 <button class="more" (click)="openWaiting()" [disabled]="busy">
-                  Svi bez odobrenja →
+                  Svi bez odobrenja <app-arrow-icon />
                 </button>
                 <button class="more" (click)="openRequests()" [disabled]="busy">
-                  Zahtjevi organizatora · {{ requests.length }} →
+                  Zahtjevi organizatora · {{ requests.length }} <app-arrow-icon />
                 </button>
               }
             </section>
@@ -315,7 +317,7 @@
                   [disabled]="busy"
                   (click)="search = ''; statusFilter = 'all'; setActivePage('events')"
                 >
-                  Svi događaji →
+                  Svi događaji <app-arrow-icon />
                 </button>
               </section>
             }
@@ -359,7 +361,7 @@
             <div class="page-actions">
               <div>
                 <button class="back-button" (click)="setActivePage('events')" [disabled]="busy">
-                  ← Događaji
+                  <app-arrow-icon direction="left" /> Događaji
                 </button>
                 <h2>{{ galleryEvent.name }} · Uspomene</h2>
               </div>
@@ -368,7 +370,10 @@
                 [disabled]="busy || !allPhotos.length"
                 (click)="archive()"
               >
-                {{ zipProgress || 'Preuzmi sve (ZIP) ↓' }}
+                {{ zipProgress || 'Preuzmi sve (ZIP)' }}
+                @if (!zipProgress) {
+                  <app-arrow-icon direction="down" />
+                }
               </button>
             </div>
             @if (zipGroups.length > 1) {

@@ -325,6 +325,7 @@ export class CameraCaptureComponent implements OnDestroy {
   fps = 30;
   videoHeight = 1080;
   actualFps = 0;
+  private requestedFps = 30;
   actualWidth = 0;
   actualHeight = 0;
   private unavailableModes = new Set<string>();
@@ -337,10 +338,10 @@ export class CameraCaptureComponent implements OnDestroy {
     return !this.unavailableModes.has(this.modeKey(h, f));
   }
   resolutionAvailable(h: number) {
-    return this.modeAvailable(h, this.fps) || this.modeAvailable(h, 30);
+    return this.modeAvailable(h, this.fps >= 59 ? 60 : 30) || this.modeAvailable(h, 30);
   }
   async selectResolution(h: number) {
-    const preferred = this.fps;
+    const preferred = this.fps >= 59 ? 60 : 30;
     const fps = this.modeAvailable(h, preferred) ? preferred : 30;
     if ((await this.videoSettings(h, fps)) && fps !== preferred)
       this.error =
@@ -566,7 +567,10 @@ export class CameraCaptureComponent implements OnDestroy {
           '.';
       return false;
     }
-    if (this.matchesMode(height, fps)) {
+    if (this.matchesMode(height, fps) || (!this.actualFps && this.resolutionSelected(height))) {
+      if (!this.actualFps)
+        this.error =
+          'Preglednik ne prijavljuje FPS kamere. Za 60 fps stvarni FPS bit će provjeren nakon snimanja.';
       if (height === 2160 && oldHeight !== 2160) this.mbps = 24;
       else if (height !== 2160 && oldRate === 24) this.mbps = 12;
       return true;
@@ -692,17 +696,45 @@ export class CameraCaptureComponent implements OnDestroy {
     const attempt = this.attempt;
     try {
       const photo = this.kind === 'photo';
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: { ideal: this.facing },
-          width: {
-            ideal: photo ? 3840 : Math.round((this.videoHeight * 16) / 9),
-          },
-          height: { ideal: photo ? 2160 : this.videoHeight },
-          ...(photo ? {} : { frameRate: { ideal: this.fps, max: this.fps } }),
-        },
-        audio: !photo && this.sound,
-      });
+      const requested = this.fps;
+      this.requestedFps = requested;
+      const video: MediaTrackConstraints = {
+        facingMode: { ideal: this.facing },
+        width: { ideal: photo ? 3840 : Math.round((this.videoHeight * 16) / 9) },
+        height: { ideal: photo ? 2160 : this.videoHeight },
+        // A mere ideal 60 may be satisfied with 30 even on a capable phone.
+        // Require nominal 60 (including 59.94) on the first attempt.
+        ...(photo
+          ? {}
+          : {
+              frameRate:
+                requested >= 59
+                  ? { min: 59, ideal: 60, max: 61 }
+                  : { ideal: requested, max: requested },
+            }),
+      };
+      const audio = !photo && this.sound;
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video, audio });
+      } catch (error) {
+        if (attempt !== this.attempt) return;
+        // A browser may reject a mandatory range but still negotiate the same
+        // quality as a preference. Always check the delivered settings below.
+        if (
+          photo ||
+          requested < 59 ||
+          typeof error !== 'object' ||
+          !error ||
+          !('name' in error) ||
+          !['OverconstrainedError', 'NotSupportedError'].includes(String(error.name))
+        )
+          throw error;
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { ...video, frameRate: { ideal: 60, max: 61 } },
+          audio,
+        });
+      }
       if (attempt !== this.attempt) {
         stream.getTracks().forEach((track) => track.stop());
         return;
@@ -871,7 +903,7 @@ export class CameraCaptureComponent implements OnDestroy {
           this.close();
           this.error = 'Snimanje nije uspjelo. Snimite video običnom kamerom mobitela.';
         });
-      const targetFps = this.actualFps;
+      const targetFps = Math.max(this.actualFps, this.requestedFps);
       const target4k = this.actual4k;
       recorder.onstop = () =>
         void this.zone.run(async () => {
@@ -887,7 +919,7 @@ export class CameraCaptureComponent implements OnDestroy {
           }
           const blob = new Blob(chunks, { type });
           let notice = '';
-          if (targetFps >= 60 || target4k) {
+          if (targetFps >= 59 || target4k) {
             try {
               const lib = await import('mediabunny');
               const input = new lib.Input({
@@ -904,7 +936,7 @@ export class CameraCaptureComponent implements OnDestroy {
                 if (!Number.isFinite(rate) || stats.packetCount < 2) throw new Error();
                 notice = 'Spremljeni video: ' + w + ' × ' + h + ' · oko ' + rate + ' fps.';
                 if (
-                  (targetFps >= 60 && rate < 55) ||
+                  (targetFps >= 59 && rate < 55) ||
                   (target4k && (Math.min(w, h) < 2160 || Math.max(w, h) < 3840))
                 )
                   notice +=

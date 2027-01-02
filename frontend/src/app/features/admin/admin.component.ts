@@ -1,3 +1,4 @@
+import { ArrowIconComponent } from '../../core/arrow-icon.component';
 import { PlanComponent, plans } from './plan.component';
 import type { ArchiveItem } from '../account/owner-archive';
 import { Organizer } from '../../core/models';
@@ -19,6 +20,7 @@ type AdminPage = 'organizers' | 'dashboard' | 'events' | 'photos' | 'guests';
   selector: 'app-admin',
   standalone: true,
   imports: [
+    ArrowIconComponent,
     PlanComponent,
     GoogleButtonComponent,
     EventsTableComponent,

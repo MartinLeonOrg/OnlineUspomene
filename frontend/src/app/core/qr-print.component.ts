@@ -1,9 +1,11 @@
+import { ArrowIconComponent } from './arrow-icon.component';
 import { Component, Input } from '@angular/core';
 import type { PrintFormat } from './qr-invitation';
 
 @Component({
   selector: 'app-qr-print',
   standalone: true,
+  imports: [ArrowIconComponent],
   template: ` <div class="print-actions">
     <label
       >Format za ispis
@@ -13,7 +15,10 @@ import type { PrintFormat } from './qr-invitation';
       </select>
     </label>
     <button type="button" [disabled]="busy || !link" (click)="download()">
-      {{ busy ? 'Izrađujem PDF…' : 'Preuzmi pozivnice (PDF) ↓' }}
+      {{ busy ? 'Izrađujem PDF…' : 'Preuzmi pozivnice (PDF)' }}
+      @if (!busy) {
+        <app-arrow-icon direction="down" />
+      }
     </button>
     @if (error) {
       <p role="alert">{{ error }}</p>
