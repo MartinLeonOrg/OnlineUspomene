@@ -1,6 +1,7 @@
 import { AVAILABLE, DAYS, mediaKind } from './upload.js';
 import { verifyGoogleToken } from './google-auth.js';
 import { digest as hash } from './permissions.js';
+import { readArchive } from './archive.js';
 const secret = () => crypto.randomUUID() + crypto.randomUUID();
 async function allowed(db, key, seconds, max) {
   const row = await db
@@ -291,37 +292,61 @@ export async function account(req, env, path, reply, handlers) {
       .bind(Number(archive[1]), user.id)
       .first();
     if (!event) return fail('Događaj nije dostupan.', 404);
-    const includeHidden = new URL(req.url).searchParams.get('includeHidden') === '1';
-    const visible =
-      "event_id=? AND upload_state='ready'" + (includeHidden ? '' : " AND status!='rejected'");
-    if (!archive[2]) {
-      const cursor = Number(new URL(req.url).searchParams.get('after') || 0);
-      if (!Number.isSafeInteger(cursor) || cursor < 0) return fail('Neispravan nastavak popisa.');
-      const rows = await db
-        .prepare(
-          'SELECT id,content_type AS mime,file_size AS bytes FROM photos WHERE ' +
-            visible +
-            ' AND id>? ORDER BY id LIMIT 500'
-        )
-        .bind(event.id, cursor)
-        .all();
-      return reply(req, { items: rows.results });
-    }
-    const file = await db
-      .prepare('SELECT r2_key FROM photos WHERE ' + visible + ' AND id=?')
-      .bind(event.id, Number(archive[2]))
-      .first();
-    const obj = file && (await env.PHOTOS.get(file.r2_key));
-    if (!obj) return fail('Datoteka nije dostupna.', 404);
-    return new Response(obj.body, {
-      headers: {
-        ...handlers.getCorsHeaders(req),
-        'Content-Type': 'application/octet-stream',
-        'Cache-Control': 'private, no-store',
-        'X-Content-Type-Options': 'nosniff',
-      },
-    });
+    return readArchive(
+      req,
+      env,
+      event.id,
+      archive[2],
+      reply,
+      handlers.getCorsHeaders,
+      new URL(req.url).searchParams.get('includeHidden') === '1'
+    );
   }
+  if (post && path === '/account/requests/setup') {
+    const body = await req.json().catch(() => null);
+    if (!user.approved) return fail('Najprije je potrebno odobrenje administratora.', 403);
+    if (body?.cancel === true) {
+      await db
+        .prepare("DELETE FROM organizer_requests WHERE organizer_id=? AND kind='setup'")
+        .bind(user.id)
+        .run();
+      return reply(req, { ok: true });
+    }
+    const result = await db
+      .prepare(
+        `INSERT INTO organizer_requests(organizer_id,kind)
+      SELECT ?, 'setup' WHERE EXISTS (SELECT 1 FROM event_permissions WHERE organizer_id=? AND state='approved')
+      AND NOT EXISTS (SELECT 1 FROM events WHERE owner_id=?)
+      ON CONFLICT(organizer_id,kind) DO NOTHING`
+      )
+      .bind(user.id, user.id, user.id)
+      .run();
+    if (!result.meta.changes) {
+      const existing = await db
+        .prepare("SELECT 1 FROM organizer_requests WHERE organizer_id=? AND kind='setup'")
+        .bind(user.id)
+        .first();
+      if (!existing) return fail('Kreiranje događaja više nije dostupno.', 409);
+    }
+    return reply(req, { ok: true });
+  }
+  if (post && path === '/account/requests/extension') {
+    const body = await req.json().catch(() => null);
+    if (![30, 60, 90].includes(body?.days)) return fail('Odaberite 30, 60 ili 90 dodatnih dana.');
+    const saved = await db
+      .prepare(
+        `INSERT INTO organizer_requests(organizer_id,kind,event_id,days,min_total_days)
+      SELECT ?, 'extension', id, ?, ${DAYS}+? FROM events WHERE owner_id=? AND ${DAYS}>0
+      ON CONFLICT(organizer_id,kind) DO UPDATE SET event_id=excluded.event_id,days=excluded.days,
+        min_total_days=excluded.min_total_days,created_at=unixepoch()`
+      )
+      .bind(user.id, body.days, body.days, user.id)
+      .run();
+    return saved.meta.changes
+      ? reply(req, { ok: true })
+      : fail('Događaj nema rok za produljenje.', 409);
+  }
+
   if (req.method === 'GET' && path === '/account/me') {
     const row = await db
       .prepare(
@@ -335,7 +360,13 @@ export async function account(req, env, path, reply, handlers) {
       )
       .bind(user.id)
       .first();
+    const requests = await db
+      .prepare('SELECT kind,days FROM organizer_requests WHERE organizer_id=?')
+      .bind(user.id)
+      .all();
     return reply(req, {
+      helpRequested: !row && !!user.approved && requests.results.some((r) => r.kind === 'setup'),
+      extensionDays: row ? requests.results.find((r) => r.kind === 'extension')?.days || 0 : 0,
       email: user.email,
       packageGb: user.package_gb,
       packageDays: user.package_days,

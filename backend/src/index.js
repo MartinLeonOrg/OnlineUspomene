@@ -1,5 +1,6 @@
 import { adminSession, permissions } from './permissions.js';
 import { account } from './account.js';
+import { readArchive } from './archive.js';
 import { options, interaction } from './options.js';
 import { uploadPhoto, DAYS, AVAILABLE, isAvailable, mediaKind } from './upload.js';
 
@@ -44,6 +45,16 @@ export default {
           jsonResponse
         );
         if (response) return response;
+        const archive = url.pathname.match(/^\/admin\/events\/(\d+)\/archive(?:\/(\d+))?$/);
+        if (archive && request.method === 'GET') {
+          const id = Number(archive[1]);
+          const event = await env.online_uspomene_db
+            .prepare('SELECT id FROM events WHERE id=?')
+            .bind(id)
+            .first();
+          if (!event) return jsonResponse(request, { error: 'Događaj nije pronađen.' }, 404);
+          return readArchive(request, env, id, archive[2], jsonResponse, getCorsHeaders, true);
+        }
         const forOwner = url.pathname.match(/^\/admin\/organizers\/(\d+)\/events$/);
         if (forOwner && request.method === 'POST') {
           const id = Number(forOwner[1]);
@@ -161,8 +172,7 @@ export default {
           decodeURIComponent(extra[1]),
           extra[2],
           extra[3],
-          jsonResponse,
-          getCorsHeaders
+          jsonResponse
         );
       const eventMatch = url.pathname.match(/^\/events\/([^/]+)$/);
 
@@ -258,9 +268,7 @@ async function getEventPhotos(request, env, slug, includeMedia = false) {
   const settings = options(JSON.parse(event.options_json));
   if (!settings.gallery) return jsonResponse(request, { error: 'Galerija je isključena.' }, 403);
   // Photos are visible to guests immediately after upload — no admin
-  // approval required. `status` still exists on each row (admin can flag
-  // pending/approved/rejected for their own bookkeeping via /admin/photos),
-  // but it no longer gates what shows up here.
+  // approval required. Rejected/hidden media stays out of the public gallery.
   const result = await env.online_uspomene_db
     .prepare(
       `
@@ -433,7 +441,8 @@ async function adminListEvents(request, env) {
     .prepare(
       `
       SELECT
-        e.*,
+        e.*, (${AVAILABLE}) AS available,
+        CASE WHEN ${DAYS}>0 THEN strftime('%Y-%m-%dT%H:%M:%SZ',COALESCE(event_date,created_at),'+'||${DAYS}||' days') END AS expires_at,
         (SELECT COUNT(*) FROM photos p WHERE p.event_id = e.id AND p.upload_state = 'ready') AS total_photos,
         (SELECT COUNT(*) FROM photos p WHERE p.event_id = e.id AND p.upload_state = 'ready' AND p.status = 'pending') AS pending_photos,
         (SELECT COUNT(*) FROM guests g WHERE g.event_id = e.id) AS guest_count
@@ -564,6 +573,11 @@ async function adminCreateEvent(request, env, owner = null) {
         .prepare(
           `UPDATE event_permissions SET state='used',changed_at=unixepoch()
     WHERE organizer_id=? AND state='approved' AND EXISTS (SELECT 1 FROM events WHERE owner_id=?)`
+        )
+        .bind(owner, owner),
+      db
+        .prepare(
+          "DELETE FROM organizer_requests WHERE organizer_id=? AND kind='setup' AND EXISTS (SELECT 1 FROM events WHERE owner_id=?)"
         )
         .bind(owner, owner),
     ]);
@@ -790,6 +804,14 @@ async function adminListPhotos(request, env, url) {
 
   if (!includeAllMedia(request)) query += photoOnly('p.content_type');
   const bindings = [];
+  const eventId = url.searchParams.get('eventId');
+  if (eventId !== null) {
+    const id = Number(eventId);
+    if (!Number.isSafeInteger(id) || id < 1)
+      return jsonResponse(request, { error: 'Neispravan događaj.' }, 400);
+    query += ' AND p.event_id=?';
+    bindings.push(id);
+  }
   if (status && validStatuses.includes(status)) {
     query += ` AND p.status = ?`;
     bindings.push(status);
@@ -964,6 +986,8 @@ function mapEventRow(row) {
     eventDate: row.event_date,
     options: options(JSON.parse(row.options_json || '{}')),
     isActive: row.is_active === 1,
+    available: row.available === undefined ? undefined : !!row.available,
+    expiresAt: row.expires_at,
     totalPhotos: row.total_photos ?? 0,
     pendingPhotos: row.pending_photos ?? 0,
     guestCount: row.guest_count ?? 0,

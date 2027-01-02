@@ -46,6 +46,12 @@ def api(route):
     if p.startswith('/events/new-test/original/'):return fulfill(route,png,content_type='application/octet-stream')
     if p=='/admin/logout':return fulfill(route,{})
     if p=='/admin/organizers':return fulfill(route,[dict(id=1,email='test@example.org',state='approved' if approved else 'waiting')])
+    if p=='/admin/organizers/1/events' and m=='POST':
+        assert approved
+        data=route.request.post_data_json
+        events.append(dict(options=data.get('options'),id=2,slug='new-test',name=data['name'],eventDate=data.get('eventDate'),isActive=True,totalPhotos=0,pendingPhotos=0,guestCount=0,createdAt='2026-12-27'))
+        approved=False
+        return fulfill(route,events[-1],201)
     if p.startswith('/admin/organizers/1/'):
         approved=p.endswith('/approve')
         return fulfill(route,{})
@@ -340,7 +346,9 @@ with sync_playwright() as p:
     expect(page.get_by_role('heading',name='Dashboard')).to_be_visible()
     expect(page.get_by_text('Ana & Marko',exact=True).first).to_be_visible()
     print('admin dashboard passed',flush=True)
-    page.get_by_role('button',name='Novi događaj').click()
+    page.get_by_role('button',name='Korisnici').click()
+    page.get_by_role('button',name='Odobri događaj').click()
+    page.get_by_role('button',name='Kreiraj za korisnika').click()
     page.get_by_label('Naziv',exact=True).fill('Novi događaj')
     page.get_by_label('Dodavanje videa').uncheck()
     page.get_by_label('Foto izazovi',exact=True).check()
@@ -348,7 +356,7 @@ with sync_playwright() as p:
     page.get_by_role('button',name='+ Fotografiraj mladence').click()
     page.get_by_label('Vlastiti izazov').fill('Prvi ples')
     page.get_by_role('button',name='Dodaj izazov').click()
-    for feature in ['Knjiga dojmova','Fotokabina s tri fotografije','Reakcije srcem','Filtriranje po gostu','Preuzimanje fotografija u ZIP-u','Projekcija fotografija uživo']:
+    for feature in ['Knjiga dojmova','Fotokabina s tri fotografije','Reakcije srcem','Filtriranje po gostu','Projekcija fotografija uživo']:
         page.get_by_label(feature,exact=True).check()
     page.get_by_role('button',name='Spremi',exact=True).click()
     expect(page.get_by_text('Novi događaj',exact=True).last).to_be_visible()
@@ -360,7 +368,7 @@ with sync_playwright() as p:
     page.get_by_role('button',name='Spremi promjene').click()
     expect(page.get_by_text('Ana & Marko 2027',exact=True)).to_be_visible()
     print('edit passed',flush=True)
-    page.get_by_role('row').filter(has_text='Ana & Marko 2027').get_by_role('button',name='Otvori').click()
+    page.get_by_role('row').filter(has_text='Ana & Marko 2027').get_by_role('button',name='Pozivnice').click()
     expect(page.get_by_alt_text('QR kod za Ana & Marko 2027')).to_be_visible()
     page.get_by_role('button',name='Deaktiviraj').click()
     expect(page.get_by_text('Događaj je deaktiviran',exact=True)).to_be_visible()
@@ -369,8 +377,7 @@ with sync_playwright() as p:
     expect(page.get_by_text('https://onlineuspomene.netlify.app/e/new-code')).to_be_visible()
     print('QR passed',flush=True)
     page.locator('.modal-close').click()
-    page.locator('.sidebar-item').filter(has_text='Uspomene').click()
-    page.get_by_role('button',name='Ana & Marko',exact=False).click()
+    page.get_by_role('row').filter(has_text='Ana & Marko 2027').get_by_role('button',name='Uspomene').click()
     expect(page.get_by_text('Test gost',exact=True).first).to_be_visible()
     expect(page.locator('.gallery-large-card video[controls]')).to_be_visible()
     expect(page.locator('.gallery-large-card audio[controls]')).to_be_visible()
@@ -413,13 +420,9 @@ with sync_playwright() as p:
     page.get_by_role('button',name='Pokreni projekciju').click()
     expect(page.locator('dialog.showing')).to_be_visible()
     page.keyboard.press('Escape')
-    with page.expect_download() as downloaded:
-        page.get_by_role('button',name='ZIP ·').first.click()
-    from zipfile import ZipFile
-    with ZipFile(downloaded.value.path()) as archive:
-        assert archive.read(archive.namelist()[0])==png
+    expect(page.get_by_role('button',name='ZIP ·')).to_have_count(0)
     assert not errors,errors
-    print('PASS: custom challenges, booth, book, hearts, guest filter, slideshow and ZIP')
+    print('PASS: custom challenges, booth, book, hearts, guest filter, slideshow and no guest ZIP')
     print('PASS: home, demo, guest event, gallery/lightbox, partial upload retry, inactive/missing event, admin auth, create/edit, QR, rotate link, photos, guests, logout.')
     browser.close()
 server.shutdown()

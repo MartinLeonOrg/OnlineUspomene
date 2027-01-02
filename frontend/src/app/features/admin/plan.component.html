@@ -22,6 +22,11 @@
     @if (user.paidAt) {
       <p>Uplata evidentirana {{ paymentDate }}</p>
     }
+    @if (user.extensionDays) {
+      <p class="request-note">
+        Korisnik traži +{{ user.extensionDays }} dana. Promjenu odobravaš ručno.
+      </p>
+    }
     <fieldset [disabled]="busy">
       <label class="wide"
         >Paket<select name="plan" [ngModel]="draft.plan" (ngModelChange)="choose($event)">

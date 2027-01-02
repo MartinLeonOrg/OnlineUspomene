@@ -57,7 +57,12 @@ export class PlanComponent implements OnInit, AfterViewInit {
     if (!this.draft.days || !this.user.expiresAt) return '';
     const delta = this.draft.days + this.draft.extraDays - this.user.days - this.user.extraDays;
     const date = new Date(
-      Date.parse(this.user.expiresAt.replace(' ', 'T') + 'Z') + delta * 86400000
+      Date.parse(
+        this.user.expiresAt.includes('T')
+          ? this.user.expiresAt
+          : this.user.expiresAt.replace(' ', 'T') + 'Z'
+      ) +
+        delta * 86400000
     );
     return date.toLocaleString('hr-HR', { dateStyle: 'medium', timeStyle: 'short' });
   }

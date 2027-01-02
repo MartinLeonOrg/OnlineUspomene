@@ -2,6 +2,7 @@ import { eventOptions } from '../../core/event-options';
 import { EventOptionsComponent } from './event-options.component';
 import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
 import QRCode from 'qrcode';
+import { QrPrintComponent } from '../../core/qr-print.component';
 import {
   EventSummary,
   EventPayload,
@@ -36,6 +37,7 @@ export class StatCardComponent {
 export class EventsTableComponent {
   @Input({ required: true }) events: EventSummary[] = [];
   @Output() qr = new EventEmitter<EventSummary>();
+  @Output() gallery = new EventEmitter<EventSummary>();
   @Output() toggleActive = new EventEmitter<EventSummary>();
   @Output() edit = new EventEmitter<EventSummary>();
   @Output() delete = new EventEmitter<EventSummary>();
@@ -99,6 +101,7 @@ interface PhotoFolder {
 export class PhotoFoldersComponent implements OnChanges {
   readonly mediaKind = mediaKind;
   @Input({ required: true }) photos: Photo[] = [];
+  @Input() openEventId?: number;
   @Output() delete = new EventEmitter<number>();
   folders: PhotoFolder[] = [];
   expanded = new Set<number | string>();
@@ -115,6 +118,7 @@ export class PhotoFoldersComponent implements OnChanges {
       map.get(key)!.photos.push(photo);
     }
     this.folders = Array.from(map.values()).sort((a, b) => b.photos.length - a.photos.length);
+    if (this.openEventId !== undefined) this.expanded.add(this.openEventId);
   }
   toggle(id: number | string) {
     if (this.expanded.has(id)) this.expanded.delete(id);
@@ -201,42 +205,9 @@ export class EditEventModalComponent implements OnChanges {
 }
 
 @Component({
-  selector: 'app-qr-card',
-  standalone: true,
-  templateUrl: './qr-card.component.html',
-  styles: [hostStyle],
-})
-export class QrCardComponent implements OnChanges {
-  @Input({ required: true }) event!: EventSummary;
-  @Output() open = new EventEmitter<void>();
-  qrDataUrl = '';
-  link = '';
-  async ngOnChanges() {
-    const link = guestEventUrl(this.event.slug);
-    this.link = link;
-    this.qrDataUrl = '';
-    try {
-      const url = await QRCode.toDataURL(link, { margin: 1, width: 160 });
-      if (this.link === link) this.qrDataUrl = url;
-    } catch (error) {
-      console.error(error);
-    }
-  }
-  onOpen() {
-    this.open.emit();
-  }
-  async copyLink() {
-    try {
-      await navigator.clipboard.writeText(this.link);
-    } catch {
-      alert('Kopiranje nije uspjelo. Otvorite QR za link.');
-    }
-  }
-}
-
-@Component({
   selector: 'app-qr-modal',
   standalone: true,
+  imports: [QrPrintComponent],
   templateUrl: './qr-modal.component.html',
   styles: [hostStyle],
 })
@@ -254,7 +225,7 @@ export class QrModalComponent implements OnChanges {
     const link = this.link;
     this.qrDataUrl = '';
     try {
-      const url = await QRCode.toDataURL(link, { margin: 1, width: 280 });
+      const url = await QRCode.toDataURL(link, { margin: 4, width: 280 });
       if (this.link === link) this.qrDataUrl = url;
     } catch (error) {
       console.error(error);
@@ -277,20 +248,6 @@ export class QrModalComponent implements OnChanges {
   }
   downloadPng() {
     if (this.qrDataUrl) this.download(this.qrDataUrl, 'qr-' + this.event.slug + '.png');
-  }
-  async downloadSvg() {
-    try {
-      const svg = await QRCode.toString(this.link, { type: 'svg', margin: 1 });
-      const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
-      this.download(url, 'qr-' + this.event.slug + '.svg');
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (error) {
-      console.error(error);
-      alert('Preuzimanje SVG koda nije uspjelo.');
-    }
-  }
-  print() {
-    window.print();
   }
   onClose() {
     this.dismissed.emit();

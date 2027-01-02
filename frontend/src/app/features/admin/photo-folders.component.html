@@ -35,7 +35,10 @@
                     >Otvori original</a
                   >
                 }
-                <span [class]="'status-tag ' + photo.status">{{ photo.status }}</span>
+                <span
+                  [class]="'status-tag ' + (photo.status === 'rejected' ? 'rejected' : 'approved')"
+                  >{{ photo.status === 'rejected' ? 'Skriveno' : 'Vidljivo' }}</span
+                >
                 @if (photo.message) {
                   <p class="photo-message">"{{ photo.message }}"</p>
                 }

@@ -16,8 +16,8 @@ server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
 Thread(target=server.serve_forever,daemon=True).start()
 base=f'http://127.0.0.1:{server.server_port}'
 png=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jp1sAAAAASUVORK5CYII=')
-events=[dict(id=1,slug='test-event',name='Ana & Marko',eventDate='2027-02-28',isActive=True,totalPhotos=1,pendingPhotos=1,guestCount=0,createdAt='2026-12-27')]
-photos=[dict(id=1,key='events/1/photos/test.png',url='https://mock-r2.test/photo.png',guestName='Test gost',message='Pozdrav',status='pending',uploaded='2026-12-27',eventId=1,eventName='Ana & Marko',eventSlug='test-event')]
+events=[dict(id=1,slug='test-event',name='Ana & Marko',eventDate='2027-02-28',isActive=True,totalPhotos=1,pendingPhotos=0,guestCount=0,createdAt='2026-12-27')]
+photos=[dict(id=1,key='events/1/photos/test.png',url='https://mock-r2.test/photo.png',guestName='Test gost',message='Pozdrav',status='approved',uploaded='2026-12-27',eventId=1,eventName='Ana & Marko',eventSlug='test-event')]
 guests=[]
 notes=[]
 presigns=0
@@ -127,7 +127,7 @@ with sync_playwright() as p:
     expect(page.get_by_text('Ana & Marko',exact=True)).to_be_visible()
     page.get_by_role('button',name='Odobri',exact=True).click()
     expect(page.get_by_text('Nema računa bez odobrenja.')).to_be_visible()
-    page.get_by_role('button',name='Pregledaj popis',exact=False).click()
+    page.get_by_role('button',name='Svi bez odobrenja',exact=False).click()
     expect(page.get_by_label('Status korisnika')).to_have_value('waiting')
     page.get_by_label('Status korisnika').select_option('approved')
     page.get_by_label('Pretraži korisnike').fill('nema')

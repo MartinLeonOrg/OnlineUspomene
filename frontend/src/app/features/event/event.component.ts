@@ -73,7 +73,6 @@ export class EventComponent implements OnInit, OnDestroy {
   note = '';
   feedback = '';
   saving = false;
-  zipProgress = 0;
   private visitor = '';
   private interval?: ReturnType<typeof setInterval>;
   private slideshowTimer?: ReturnType<typeof setInterval>;
@@ -109,19 +108,6 @@ export class EventComponent implements OnInit, OnDestroy {
       size += bytes;
     }
     return groups;
-  }
-  async download(group: Photo[]) {
-    if (this.zipProgress || !this.o.zip) return;
-    this.zipProgress = 1;
-    this.feedback = '';
-    try {
-      const { album } = await import('./album');
-      await album(this.eventSlug, group, (n) => (this.zipProgress = n));
-    } catch {
-      this.feedback = 'Preuzimanje nije uspjelo. Pokušajte ponovno.';
-    } finally {
-      this.zipProgress = 0;
-    }
   }
   private identity() {
     this.key = 'remoment-' + this.eventSlug;

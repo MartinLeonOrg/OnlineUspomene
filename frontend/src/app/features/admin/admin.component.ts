@@ -1,4 +1,5 @@
 import { PlanComponent, plans } from './plan.component';
+import type { ArchiveItem } from '../account/owner-archive';
 import { Organizer } from '../../core/models';
 import { GoogleButtonComponent } from '../../core/google-button.component';
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
@@ -10,11 +11,10 @@ import {
   PhotoFoldersComponent,
   NewEventModalComponent,
   EditEventModalComponent,
-  QrCardComponent,
   QrModalComponent,
 } from './admin-widgets';
 
-type AdminPage = 'organizers' | 'dashboard' | 'events' | 'photos' | 'guests' | 'qr';
+type AdminPage = 'organizers' | 'dashboard' | 'events' | 'photos' | 'guests';
 @Component({
   selector: 'app-admin',
   standalone: true,
@@ -26,7 +26,6 @@ type AdminPage = 'organizers' | 'dashboard' | 'events' | 'photos' | 'guests' | '
     PhotoFoldersComponent,
     NewEventModalComponent,
     EditEventModalComponent,
-    QrCardComponent,
     QrModalComponent,
   ],
   templateUrl: './admin.component.html',
@@ -70,12 +69,18 @@ export class AdminComponent implements OnDestroy, OnInit {
   get waiting() {
     return this.organizers.filter((u) => u.state === 'waiting');
   }
+  get requests() {
+    return this.organizers.filter((u) => u.helpRequested || u.extensionDays);
+  }
   get visibleUsers() {
     const term = this.userQuery.trim().toLowerCase();
     return this.organizers.filter(
       (u) =>
         (this.payment === 'all' || (this.payment === 'paid') === !!u.paidAt) &&
-        (this.userFilter === 'all' || u.state === this.userFilter) &&
+        (this.userFilter === 'all' ||
+          (this.userFilter === 'requests'
+            ? !!(u.helpRequested || u.extensionDays)
+            : u.state === this.userFilter)) &&
         (u.email + ' ' + (u.eventName || '')).toLowerCase().includes(term)
     );
   }
@@ -86,7 +91,9 @@ export class AdminComponent implements OnDestroy, OnInit {
       .slice(0, 10);
     const order = (e: EventSummary) =>
       !e.eventDate ? '1' : (e.eventDate < today ? '2' : '0') + e.eventDate;
-    return this.events.filter((e) => e.isActive).sort((a, b) => order(a).localeCompare(order(b)));
+    return this.events
+      .filter((e) => e.isActive && e.available !== false)
+      .sort((a, b) => order(a).localeCompare(order(b)));
   }
   dateLabel(date: string | null) {
     return date ? date.slice(0, 10).split('-').reverse().join('.') + '.' : 'Bez datuma';
@@ -97,10 +104,32 @@ export class AdminComponent implements OnDestroy, OnInit {
     this.userQuery = '';
     this.setActivePage('organizers');
   }
+  openRequests() {
+    this.payment = 'all';
+    this.userFilter = 'requests';
+    this.userQuery = '';
+    this.setActivePage('organizers');
+  }
+  openUserEvent(u: Organizer) {
+    this.search = this.events.find((e) => e.id === u.eventId)?.slug || u.eventName || '';
+    this.statusFilter = 'all';
+    this.setActivePage('events');
+  }
+  dismissRequest(u: Organizer, kind: 'setup' | 'extension') {
+    if (!confirm('Zatvoriti zahtjev bez promjene paketa ili događaja?')) return;
+    void this.action(async () => {
+      await this.api.dismissRequest(u.id, kind);
+      await this.loadDashboard();
+    });
+  }
   async approve(id: number, email: string, grant: boolean) {
     if (
       this.busy ||
-      !confirm((grant ? 'Odobriti jedan događaj za ' : 'Povući odobrenje za ') + email + '?')
+      !confirm(
+        (grant ? 'Ručno odobriti kreiranje jednog događaja za ' : 'Povući odobrenje za ') +
+          email +
+          '?'
+      )
     )
       return;
     const gen = this.generation;
@@ -139,7 +168,8 @@ export class AdminComponent implements OnDestroy, OnInit {
       (event) =>
         (event.name.toLowerCase().includes(search) || event.slug.toLowerCase().includes(search)) &&
         (this.statusFilter === 'all' ||
-          (this.statusFilter === 'active' && event.isActive) ||
+          (this.statusFilter === 'active' && event.isActive && event.available !== false) ||
+          (this.statusFilter === 'expired' && event.isActive && event.available === false) ||
           (this.statusFilter === 'inactive' && !event.isActive))
     );
   }
@@ -153,7 +183,6 @@ export class AdminComponent implements OnDestroy, OnInit {
       events: 'Događaji',
       photos: 'Uspomene',
       guests: 'Gosti',
-      qr: 'QR kodovi',
     }[this.activePage];
   }
 
@@ -168,10 +197,9 @@ export class AdminComponent implements OnDestroy, OnInit {
         if (gen !== this.generation) return;
         this.api.setAdminToken(token);
       }
-      await this.api.dashboard();
+      await this.loadDashboard(true);
       if (gen !== this.generation) return;
       this.authenticated = true;
-      await this.loadDashboard();
     } catch (e) {
       if (gen === this.generation) {
         this.api.endSession();
@@ -195,6 +223,9 @@ export class AdminComponent implements OnDestroy, OnInit {
     this.authenticating = false;
     this.events = [];
     this.allPhotos = [];
+    this.galleryEvent = null;
+    this.zipGroups = [];
+    this.zipProgress = '';
     this.guests = [];
     this.showQR = false;
     this.selectedEvent = null;
@@ -214,7 +245,7 @@ export class AdminComponent implements OnDestroy, OnInit {
     return e instanceof Error ? e.message : 'Dogodila se greška.';
   }
 
-  async loadDashboard() {
+  async loadDashboard(throwOnError = false) {
     const gen = this.generation;
     this.loading = true;
     this.error = '';
@@ -225,21 +256,69 @@ export class AdminComponent implements OnDestroy, OnInit {
       this.events = events;
       if (this.selectedEvent)
         this.selectedEvent = this.events.find((e) => e.id === this.selectedEvent?.id) || null;
+      if (this.galleryEvent)
+        this.galleryEvent = this.events.find((e) => e.id === this.galleryEvent?.id) || null;
     } catch (e) {
       if (gen === this.generation) this.error = this.getError(e);
+      if (throwOnError) throw e;
     } finally {
       if (gen === this.generation) this.loading = false;
     }
   }
 
-  private async loadPhotos() {
-    const gen = this.generation;
-    try {
-      const data = await this.api.allPhotos();
-      if (gen === this.generation) this.allPhotos = data || [];
-    } catch (e) {
-      if (gen === this.generation) this.error = this.getError(e);
-    }
+  galleryEvent: EventSummary | null = null;
+  zipGroups: ArchiveItem[][] = [];
+  zipProgress = '';
+  openGallery(event: EventSummary) {
+    if (this.busy || this.loading) return;
+    this.galleryEvent = event;
+    this.activePage = 'photos';
+    this.allPhotos = [];
+    this.zipGroups = [];
+    this.notice = '';
+    void this.action(async () => {
+      this.allPhotos = await this.api.allPhotos(event.id);
+    });
+  }
+  archive(part?: number) {
+    const event = this.galleryEvent;
+    if (!event) return;
+    void this.action(async () => {
+      try {
+        const { makeZip, splitArchive } = await import('../account/owner-archive');
+        this.zipProgress = 'Pripremam ZIP…';
+        if (part === undefined) {
+          this.zipGroups = [];
+          const files: ArchiveItem[] = [];
+          let cursor = 0;
+          for (;;) {
+            const { items } = await this.api.archiveList(event.id, cursor);
+            files.push(...items);
+            if (items.length < 500) break;
+            cursor = items[items.length - 1].id;
+          }
+          if (!files.length) throw new Error('Nema dostupnih uspomena.');
+          this.zipGroups = splitArchive(files);
+          if (this.zipGroups.length > 1) return;
+        }
+        const index = part ?? 0;
+        const items = this.zipGroups[index];
+        const blob = await makeZip(
+          items,
+          (id) => this.api.archiveFile(event.id, id),
+          (n) => (this.zipProgress = 'Pripremam ZIP · ' + n + ' / ' + items.length)
+        );
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'ReMoment-' + event.id + '-' + (index + 1) + '.zip';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        this.notice = 'Preuzimanje je pokrenuto.';
+      } finally {
+        this.zipProgress = '';
+      }
+    });
   }
 
   private async loadGuests() {
@@ -263,7 +342,6 @@ export class AdminComponent implements OnDestroy, OnInit {
     this.activePage = page;
     this.error = '';
     if (page === 'organizers' || page === 'dashboard') void this.loadDashboard();
-    if (page === 'photos') void this.loadPhotos();
     if (page === 'guests') void this.loadGuests();
   }
   setGuestEventId(id: string) {
@@ -349,6 +427,7 @@ export class AdminComponent implements OnDestroy, OnInit {
     return this.action(async () => {
       await this.api.deletePhoto(id);
       this.allPhotos = this.allPhotos.filter((p) => p.id !== id);
+      this.zipGroups = [];
       await this.loadDashboard();
     });
   }

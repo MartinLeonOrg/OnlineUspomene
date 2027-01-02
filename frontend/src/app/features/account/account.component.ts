@@ -9,6 +9,7 @@ import QRCode from 'qrcode';
 import { environment } from '../../../environments/environment';
 import { EventSummary, MediaKind } from '../../core/models';
 import { eventOptions } from '../../core/event-options';
+import { QrPrintComponent } from '../../core/qr-print.component';
 import { EventOptionsComponent } from '../admin/event-options.component';
 
 type Overview = EventSummary & {
@@ -31,7 +32,7 @@ const key = 'remoment.account';
 @Component({
   selector: 'app-account',
   standalone: true,
-  imports: [GoogleButtonComponent, FormsModule, DatePipe, EventOptionsComponent],
+  imports: [GoogleButtonComponent, FormsModule, DatePipe, EventOptionsComponent, QrPrintComponent],
   templateUrl: './account.component.html',
   styleUrl: './account.component.scss',
 })
@@ -41,6 +42,10 @@ export class AccountComponent implements OnInit {
   packageGb = 5;
   packageDays = 30;
   canCreate = false;
+  helpRequested = false;
+  extensionDays = 0;
+  extensionChoice = 30;
+  qrOpen = false;
   googleLogin(credential: string) {
     if (this.token) return;
     this.run(async () => {
@@ -95,7 +100,8 @@ export class AccountComponent implements OnInit {
   private clear() {
     sessionStorage.removeItem(key);
     this.token = this.code = this.challenge = this.name = this.date = this.qr = this.link = '';
-    this.canCreate = this.loaded = this.editing = false;
+    this.canCreate = this.loaded = this.editing = this.helpRequested = false;
+    this.extensionDays = 0;
     this.settings = eventOptions();
     this.resetGallery();
     this.event = null;
@@ -154,6 +160,8 @@ export class AccountComponent implements OnInit {
     const me = await this.api<{
       email: string;
       canCreate: boolean;
+      helpRequested?: boolean;
+      extensionDays?: number;
       packageGb: number;
       packageDays: number;
       event: Overview | null;
@@ -162,6 +170,8 @@ export class AccountComponent implements OnInit {
     this.packageDays = me.packageDays ?? 30;
     this.email = me.email;
     this.canCreate = me.canCreate === true;
+    this.helpRequested = !!me.helpRequested;
+    this.extensionDays = me.extensionDays || 0;
     this.loaded = true;
     await this.show(me.event);
   }
@@ -173,7 +183,8 @@ export class AccountComponent implements OnInit {
     this.qr = '';
     if (item) {
       this.link = environment.guestSiteUrl + '/e/' + encodeURIComponent(item.slug);
-      this.qr = await QRCode.toDataURL(this.link, { width: 720, margin: 4 });
+      if (this.qrOpen && this.active)
+        this.qr = await QRCode.toDataURL(this.link, { width: 720, margin: 4 });
     }
   }
   edit() {
@@ -219,6 +230,7 @@ export class AccountComponent implements OnInit {
   archiveMode: 'all' | 'selected' = 'all';
   private resetGallery() {
     this.galleryOpen = false;
+    this.qrOpen = false;
     this.galleryKind = 'all';
     this.items = [];
     this.next = null;
@@ -226,6 +238,32 @@ export class AccountComponent implements OnInit {
     this.groups = [];
     this.archiveMode = 'all';
     this.closePreview();
+  }
+  get daysLeft() {
+    if (!this.event?.expiresAt) return null;
+    return Math.max(0, Math.ceil((Date.parse(this.event.expiresAt) - Date.now()) / 86400000));
+  }
+  async openQr() {
+    if (!this.active) return;
+    await this.run(async () => {
+      this.galleryOpen = false;
+      this.qrOpen = true;
+      this.qr = await QRCode.toDataURL(this.link, { width: 720, margin: 4 });
+    });
+  }
+  requestHelp(cancel = false) {
+    this.run(async () => {
+      await this.api('requests/setup', { cancel });
+      await this.load();
+      this.notice = cancel ? 'Zahtjev je povučen.' : 'Administrator vidi vaš zahtjev za pomoć.';
+    });
+  }
+  requestExtension() {
+    this.run(async () => {
+      await this.api('requests/extension', { days: this.extensionChoice });
+      await this.load();
+      this.notice = 'Zahtjev za produljenje poslan. Administrator odlučuje o produljenju.';
+    });
   }
   get totalMedia() {
     return this.event?.totalMedia ?? this.event?.totalPhotos ?? 0;
@@ -242,6 +280,7 @@ export class AccountComponent implements OnInit {
   }
   openGallery() {
     this.run(async () => {
+      this.qrOpen = false;
       this.galleryOpen = true;
       this.items = [];
       this.next = null;

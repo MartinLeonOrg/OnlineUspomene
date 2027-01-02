@@ -92,7 +92,9 @@ async function currentEvent(db, slug) {
 
 async function existingUpload(db, id, eventId) {
   return db
-    .prepare('SELECT id, r2_key, upload_state FROM photos WHERE upload_id = ? AND event_id = ?')
+    .prepare(
+      'SELECT id, r2_key, upload_state, status FROM photos WHERE upload_id = ? AND event_id = ?'
+    )
     .bind(id, eventId)
     .first();
 }
@@ -202,7 +204,11 @@ export async function uploadPhoto(request, env, slug, jsonResponse, allowMedia =
   }
   const previous = await existingUpload(db, uploadId, event.id);
   if (previous?.upload_state === 'ready')
-    return jsonResponse(request, { id: previous.id, key: previous.r2_key, status: 'pending' }, 200);
+    return jsonResponse(
+      request,
+      { id: previous.id, key: previous.r2_key, status: previous.status },
+      200
+    );
   if (previous) return fail('Datoteka se već obrađuje. Pokušajte kasnije.', 409);
 
   const reader = request.body?.getReader();
@@ -276,7 +282,7 @@ export async function uploadPhoto(request, env, slug, jsonResponse, allowMedia =
     if (repeated?.upload_state === 'ready')
       return jsonResponse(
         request,
-        { id: repeated.id, key: repeated.r2_key, status: 'pending' },
+        { id: repeated.id, key: repeated.r2_key, status: repeated.status },
         200
       );
     if (repeated) return fail('Datoteka se već obrađuje.', 409);
@@ -305,7 +311,7 @@ export async function uploadPhoto(request, env, slug, jsonResponse, allowMedia =
     await streamToR2(env, reader, initial, size, key, type);
     const committed = await db
       .prepare(
-        `UPDATE photos SET upload_state='ready'
+        `UPDATE photos SET upload_state='ready',status='approved'
       WHERE id=? AND upload_state='uploading' AND EXISTS (
         SELECT 1 FROM events WHERE id=? AND slug=? AND (${AVAILABLE})
       )`
@@ -313,7 +319,7 @@ export async function uploadPhoto(request, env, slug, jsonResponse, allowMedia =
       .bind(id, event.id, slug)
       .run();
     if (!committed.meta.changes) throw new Error('Događaj više nije aktivan.');
-    return jsonResponse(request, { id, key, status: 'pending' }, 201);
+    return jsonResponse(request, { id, key, status: 'approved' }, 201);
   } catch (error) {
     console.error('Upload failed', error);
     // Keep an uncertain/failed cleanup row reserved rather than expose it or free its quota.
@@ -321,7 +327,7 @@ export async function uploadPhoto(request, env, slug, jsonResponse, allowMedia =
     try {
       const row = await existingUpload(db, uploadId, event.id);
       if (row?.upload_state === 'ready')
-        return jsonResponse(request, { id: row.id, key: row.r2_key, status: 'pending' }, 200);
+        return jsonResponse(request, { id: row.id, key: row.r2_key, status: row.status }, 200);
       await env.PHOTOS.delete(key);
       await db.prepare("DELETE FROM photos WHERE id=? AND upload_state='uploading'").bind(id).run();
     } catch (cleanupError) {

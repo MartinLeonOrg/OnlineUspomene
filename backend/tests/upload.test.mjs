@@ -80,6 +80,7 @@ try {
     'migrations/0006_guests.sql',
     'migrations/0007_admin_approvals.sql',
     'migrations/0008_packages.sql',
+    'migrations/0009_organizer_requests.sql',
   ]) {
     const sql = (await readFile(join(root, file), 'utf8')).replace(/^\s*--.*$/gm, '');
     for (const stmt of sql
@@ -453,7 +454,9 @@ try {
   assert.equal((await submit(heart, { visitor, liked: true })).data.hearts, 1);
   assert.equal((await submit(heart, { visitor, liked: false })).data.hearts, 0);
   const bytes = await mf.dispatchFetch(url + prefix + '/original/' + submitted.data.id);
-  assert.deepEqual(Buffer.from(await bytes.arrayBuffer()), png);
+  assert.equal(bytes.status, 403);
+  assert.equal(config.data.options.zip, false);
+  assert.equal(submitted.data.status, 'approved');
   assert.equal(
     (
       await submit(prefix + '/book', {
@@ -470,7 +473,7 @@ try {
     message: 'Sretno!',
   });
   const book = await get(prefix + '/book');
-  check('hearts, original bytes and single note per visitor', () => {
+  check('hearts, guest originals blocked and single note per visitor', () => {
     assert.equal(book.data.length, 1);
     assert.equal(book.data[0].message, 'Sretno!');
   });
@@ -717,10 +720,15 @@ try {
     retentionDays: 90,
   };
   assert.equal((await call(base + '/events', details, adminToken)).status, 403);
+  assert.equal((await call('/account/requests/setup', {}, buyer.token)).status, 403);
   assert.equal((await call(base + '/approve', {}, adminToken)).status, 200);
+  assert.equal((await call('/account/requests/setup', {}, buyer.token)).status, 200);
+  assert.equal((await readBuyer()).helpRequested, 1);
+  assert.equal((await call('/account/me', undefined, buyer.token)).helpRequested, true);
   assert.equal((await call(base + '/events', details, buyer.token)).status, 401);
   const createdFor = await call(base + '/events', details, adminToken);
   assert.equal(createdFor.status, 201);
+  assert.equal((await readBuyer()).helpRequested, 0);
   assert.equal(createdFor.retentionDays, 60);
   assert.equal(createdFor.storageLimitBytes, 10 * 1024 ** 3);
   assert.equal((await call('/account/me', undefined, buyer.token)).event.id, createdFor.id);
@@ -731,7 +739,10 @@ try {
     403
   );
   const current = await readBuyer();
-  assert.equal(current.expiresAt, '2032-03-01 00:00:00');
+  assert.equal(current.expiresAt, '2032-03-01T00:00:00Z');
+  assert.equal((await call('/account/requests/extension', { days: 30 }, buyer.token)).status, 200);
+  assert.equal((await readBuyer()).extensionDays, 30);
+  assert.equal((await call('/account/me', undefined, buyer.token)).event.retentionDays, 60);
   const change = {
     ...pack,
     eventId: current.eventId,
@@ -740,7 +751,8 @@ try {
     extraDays: 30,
   };
   assert.equal((await update(change)).status, 200);
-  assert.equal((await readBuyer()).expiresAt, '2032-03-31 00:00:00');
+  assert.equal((await readBuyer()).expiresAt, '2032-03-31T00:00:00Z');
+  assert.equal((await readBuyer()).extensionDays, 0);
   const after = (await call('/account/me', undefined, buyer.token)).event;
   assert.equal(after.retentionDays, 90);
   assert.equal(after.storageLimitBytes, 20 * 1024 ** 3);
@@ -787,6 +799,23 @@ try {
   const uploaded = await post(ownEvent.slug);
   assert.equal(uploaded.status, 201);
   const original = archive + '/' + uploaded.data.id;
+  const adminArchive = '/admin/events/' + ownEvent.id + '/archive';
+  assert.equal((await call(adminArchive)).status, 401);
+  assert.equal((await call(adminArchive, undefined, own.token)).status, 401);
+  assert.equal((await call(adminArchive, undefined, adminToken)).items.length, 1);
+  const adminDownload = await mf.dispatchFetch(url + adminArchive + '/' + uploaded.data.id, {
+    headers: { Authorization: 'Bearer ' + adminToken },
+  });
+  assert.equal(adminDownload.status, 200);
+  assert.deepEqual(Buffer.from(await adminDownload.arrayBuffer()), png);
+  assert.equal(
+    (await call('/events/' + ownEvent.slug + '/original/' + uploaded.data.id)).status,
+    403
+  );
+  check(
+    'manual setup and extension requests, admin-only archive and guest download restriction',
+    () => assert.equal(uploaded.data.status, 'approved')
+  );
   assert.equal((await call(archive)).status, 401);
   assert.equal((await call(original, undefined, buyer.token)).status, 404);
   assert.equal(

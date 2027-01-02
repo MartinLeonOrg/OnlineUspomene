@@ -36,7 +36,6 @@ export function eventOptions(saved?: Partial<EventOptions>): EventOptions {
     hearts: false,
     filter: false,
     refresh: false,
-    zip: false,
     slideshow: false,
     book: false,
     tasks: false,
@@ -45,6 +44,7 @@ export function eventOptions(saved?: Partial<EventOptions>): EventOptions {
     color: '',
     font: '',
     ...saved,
+    zip: false,
     challenges: [...(saved?.challenges ?? [])],
   };
 }

@@ -145,8 +145,35 @@ export class ApiService {
       true
     );
   }
-  allPhotos() {
-    return this.request<Photo[]>('GET', '/admin/photos?includeMedia=1', undefined, true);
+  allPhotos(eventId?: number) {
+    return this.request<Photo[]>(
+      'GET',
+      '/admin/photos?includeMedia=1' + (eventId ? '&eventId=' + eventId : ''),
+      undefined,
+      true
+    );
+  }
+  dismissRequest(id: number, kind: 'setup' | 'extension') {
+    return this.request(
+      'POST',
+      '/admin/organizers/' + id + '/requests/' + kind + '/dismiss',
+      {},
+      true
+    );
+  }
+  archiveList(id: number, after: number) {
+    return this.request<{ items: { id: number; mime: string; bytes: number | null }[] }>(
+      'GET',
+      '/admin/events/' + id + '/archive?after=' + after,
+      undefined,
+      true
+    );
+  }
+  archiveFile(id: number, photo: number) {
+    return fetch(environment.workerUrl + '/admin/events/' + id + '/archive/' + photo, {
+      headers: { Authorization: 'Bearer ' + this.adminToken },
+      redirect: 'error',
+    });
   }
   deletePhoto(id: number) {
     return this.request<{ ok: boolean }>('DELETE', '/admin/photos/' + id, undefined, true);

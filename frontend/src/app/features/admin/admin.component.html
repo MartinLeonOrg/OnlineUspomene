@@ -90,25 +90,6 @@
           >Događaji</button
         ><button
           class="sidebar-item"
-          [class.active]="activePage === 'photos'"
-          [disabled]="loading || busy"
-          (click)="setActivePage('photos')"
-        >
-          <svg
-            aria-hidden="true"
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.6"
-            stroke-linejoin="round"
-            stroke-linecap="round"
-          >
-            <path d="M3 3h18v18H3z M3 18l6-6 4 4 3-3 5 5 M17 8a2 2 0 1 1-4 0 2 2 0 1 1 4 0" /></svg
-          >Uspomene</button
-        ><button
-          class="sidebar-item"
           [class.active]="activePage === 'guests'"
           [disabled]="loading || busy"
           (click)="setActivePage('guests')"
@@ -125,28 +106,7 @@
             stroke-linecap="round"
           >
             <path d="M6 4h14v18H4V4h2 M9 2h6v5H9z M8 14l3 3 5-6" /></svg
-          >Gosti</button
-        ><button
-          class="sidebar-item"
-          [class.active]="activePage === 'qr'"
-          [disabled]="loading || busy"
-          (click)="setActivePage('qr')"
-        >
-          <svg
-            aria-hidden="true"
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.6"
-            stroke-linejoin="round"
-            stroke-linecap="round"
-          >
-            <path
-              d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h3v3h4v4 M14 19v2 M21 14h.1"
-            /></svg
-          >QR kodovi
+          >Gosti
         </button>
       </div>
 
@@ -168,17 +128,6 @@
           <h1>
             {{ pageTitle }}
           </h1>
-        </div>
-
-        <div class="topbar-actions">
-          <button
-            [disabled]="busy || loading"
-            class="new-event-button"
-            (click)="setShowNewEvent(true)"
-          >
-            <span>+</span>
-            Novi događaj
-          </button>
         </div>
       </header>
 
@@ -229,6 +178,7 @@
                     <option value="waiting">Bez odobrenja</option>
                     <option value="approved">Odobreno</option>
                     <option value="active">Ima događaj</option>
+                    <option value="requests">Zahtjevi za pomoć / produljenje</option>
                   </select>
                   <select
                     aria-label="Plaćanje"
@@ -277,7 +227,26 @@
                       }
                     </div>
                     @if (activePage === 'organizers') {
+                      @if (user.helpRequested) {
+                        <span class="request-label">Traži pomoć s izradom</span>
+                      }
+                      @if (user.extensionDays) {
+                        <span class="request-label">Traži +{{ user.extensionDays }} dana</span>
+                      }
                       <button [disabled]="busy" (click)="openPlan(user)">Paket</button>
+                      @if (user.eventId) {
+                        <button [disabled]="busy" (click)="openUserEvent(user)">Događaj →</button>
+                      }
+                      @if (user.extensionDays) {
+                        <button [disabled]="busy" (click)="dismissRequest(user, 'extension')">
+                          Zatvori zahtjev
+                        </button>
+                      }
+                      @if (user.helpRequested) {
+                        <button [disabled]="busy" (click)="dismissRequest(user, 'setup')">
+                          Zatvori pomoć
+                        </button>
+                      }
                       @if (user.state === 'approved') {
                         <button class="grant" [disabled]="busy" (click)="createFor(user)">
                           Kreiraj za korisnika
@@ -313,7 +282,10 @@
               }
               @if (activePage === 'dashboard') {
                 <button class="more" (click)="openWaiting()" [disabled]="busy">
-                  Pregledaj popis →
+                  Svi bez odobrenja →
+                </button>
+                <button class="more" (click)="openRequests()" [disabled]="busy">
+                  Zahtjevi organizatora · {{ requests.length }} →
                 </button>
               }
             </section>
@@ -333,10 +305,6 @@
                           dateLabel(event.eventDate)
                         }}</small>
                       </div>
-                      <button [disabled]="busy" (click)="setEditingEvent(event)">Uredi</button>
-                      <button [disabled]="busy" (click)="selectedEvent = event; setShowQR(true)">
-                        QR
-                      </button>
                     </article>
                   } @empty {
                     <p class="quiet">Nema aktivnih događaja.</p>
@@ -369,6 +337,7 @@
                 <option value="all">Svi statusi</option>
                 <option value="active">Aktivni</option>
                 <option value="inactive">Neaktivni</option>
+                <option value="expired">Istekli</option>
               </select>
             </div>
 
@@ -376,6 +345,7 @@
               <app-events-table
                 [events]="filteredEvents"
                 (qr)="selectedEvent = $event; setShowQR(true)"
+                (gallery)="openGallery($event)"
                 (toggleActive)="handleToggleActive($event)"
                 (edit)="setEditingEvent($event)"
                 (delete)="handleDeleteEvent($event)"
@@ -384,25 +354,43 @@
           </section>
         }
 
-        @if (activePage === 'photos') {
+        @if (activePage === 'photos' && galleryEvent) {
           <section class="page-section">
             <div class="page-actions">
               <div>
-                <h2>Sve uspomene</h2>
-                <p>
-                  Fotke su gostima vidljive odmah nakon uploada. Grupirano po događajima — otvori
-                  folder za pregled.
-                </p>
+                <button class="back-button" (click)="setActivePage('events')" [disabled]="busy">
+                  ← Događaji
+                </button>
+                <h2>{{ galleryEvent.name }} · Uspomene</h2>
               </div>
+              <button
+                class="new-event-button"
+                [disabled]="busy || !allPhotos.length"
+                (click)="archive()"
+              >
+                {{ zipProgress || 'Preuzmi sve (ZIP) ↓' }}
+              </button>
             </div>
-
-            @if (allPhotos.length === 0) {
+            @if (zipGroups.length > 1) {
+              <div class="zip-parts">
+                <p>Preuzmi svaki dio zasebno.</p>
+                @for (group of zipGroups; track $index) {
+                  <button [disabled]="busy" (click)="archive($index)">
+                    ZIP {{ $index + 1 }} / {{ zipGroups.length }}
+                  </button>
+                }
+              </div>
+            }
+            @if (busy && !allPhotos.length) {
+              <p>Učitavanje…</p>
+            } @else if (allPhotos.length === 0) {
               <p class="empty-state">Još nema dodanih uspomena.</p>
             } @else {
               <app-photo-folders
                 [photos]="allPhotos"
+                [openEventId]="galleryEvent.id"
                 (delete)="handleDeletePhoto($event)"
-              ></app-photo-folders>
+              />
             }
           </section>
         }
@@ -437,26 +425,6 @@
             } @else {
               <p class="empty-state">Odaberi događaj da vidiš gostiju listu.</p>
             }
-          </section>
-        }
-
-        @if (activePage === 'qr') {
-          <section class="page-section">
-            <div class="page-actions">
-              <div>
-                <h2>QR kodovi</h2>
-                <p>Upravljanje QR pristupom za događaje.</p>
-              </div>
-            </div>
-
-            <div class="qr-grid">
-              @for (event of events; track event.id) {
-                <app-qr-card
-                  [event]="event"
-                  (open)="selectedEvent = event; setShowQR(true)"
-                ></app-qr-card>
-              }
-            </div>
           </section>
         }
       }

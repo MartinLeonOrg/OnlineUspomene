@@ -23,8 +23,16 @@
     </div>
 
     <div class="qr-status">
-      <span [class]="'status-dot ' + (event.isActive ? 'green' : 'gray')"></span>
-      {{ event.isActive ? 'Događaj je aktivan — gosti mogu uploadati' : 'Događaj je deaktiviran' }}
+      <span
+        [class]="'status-dot ' + (event.isActive && event.available !== false ? 'green' : 'gray')"
+      ></span>
+      {{
+        !event.isActive
+          ? 'Događaj je deaktiviran'
+          : event.available === false
+            ? 'Galerija je istekla'
+            : 'Događaj je aktivan'
+      }}
     </div>
 
     <div class="link-box">
@@ -33,11 +41,10 @@
     </div>
 
     <div class="modal-actions">
-      <button class="primary" (click)="downloadPng()">↓ PNG</button>
-      <button class="secondary" (click)="downloadSvg()">↓ SVG</button>
-      <button class="secondary" (click)="print()">♧ Print</button>
+      <button class="secondary" (click)="downloadPng()">Preuzmi QR (PNG) ↓</button>
     </div>
 
+    <app-qr-print [name]="event.name" [date]="event.eventDate" [link]="link" />
     <div class="danger-actions">
       <button (click)="onRegenerate()">Regeneriraj QR (rotira link)</button>
       <button (click)="onToggleActive()">{{ event.isActive ? 'Deaktiviraj' : 'Aktiviraj' }}</button>

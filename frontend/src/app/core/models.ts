@@ -16,6 +16,8 @@ export interface Organizer {
   id: number;
   email: string;
   eventName: string | null;
+  helpRequested?: boolean;
+  extensionDays?: number;
   eventId: number | null;
   state: string;
   plan: string;
@@ -31,6 +33,8 @@ export interface Organizer {
 }
 export interface EventSummary {
   managedPackage?: boolean;
+  available?: boolean;
+  expiresAt?: string | null;
   options?: EventOptions;
   id: number;
   slug: string;

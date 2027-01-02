@@ -69,6 +69,12 @@ export async function savePackage(req, db, id, reply) {
      WHERE id=? AND owner_id=? AND EXISTS(SELECT 1 FROM organizers WHERE id=? AND package_revision=?)`
       )
       .bind(bytes, days, extraDays, eventId, id, id, rev),
+    db
+      .prepare(
+        `DELETE FROM organizer_requests WHERE organizer_id=? AND kind='extension' AND event_id=?
+      AND min_total_days<=? AND EXISTS (SELECT 1 FROM organizers WHERE id=? AND package_revision=?)`
+      )
+      .bind(id, eventId, days + extraDays, id, rev),
   ]);
   if (!saved.meta.changes)
     return fail('Podaci su promijenjeni ili je prostor manji od zauzeća. Osvježite popis.', 409);

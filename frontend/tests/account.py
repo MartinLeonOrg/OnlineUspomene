@@ -73,10 +73,10 @@ with sync_playwright() as p:
     page.locator('[name=code]').fill('012345')
     click('Potvrdi i nastavi')
     expect(page.get_by_text('Čekate odobrenje')).to_be_visible()
-    expect(page.get_by_role('button',name='Novi događaj')).to_have_count(0)
+    expect(page.get_by_role('button',name='Kreiraj samostalno')).to_have_count(0)
     approved=True
     click('Provjeri status')
-    click('Novi događaj')
+    click('Kreiraj samostalno')
     page.locator('[name=name]').fill('Ana i Ivan')
     page.locator('[name=date]').fill('2030-10-10')
     fits()
@@ -104,10 +104,14 @@ with sync_playwright() as p:
     expect(page.locator('.sample p')).to_have_text('Dobro došli!')
     fits()
     click('Kreiraj događaj')
+    click('QR i pozivnice')
     expect(page.get_by_text('Otvori stranicu za goste')).to_have_attribute('href','https://onlineuspomene.netlify.app/e/test')
     assert event['options']['color']=='#883f55'
     assert event['options']['cover'].startswith('data:image/jpeg;base64,')
     expect(page.get_by_alt_text('QR kod za goste')).to_be_visible()
+    with page.expect_download() as invitation:
+        click('Preuzmi pozivnice (PDF)')
+    assert Path(invitation.value.path()).read_bytes().startswith(b'%PDF-1.4')
     fits()
     page.reload(wait_until='domcontentloaded')
     click('Uredi događaj')
@@ -118,17 +122,17 @@ with sync_playwright() as p:
     assert event['options']['book']
     expect(page.get_by_text('1,5 MB od 5 GB')).to_be_visible()
     fits()
+    click('Uspomene ·')
     with page.expect_download() as result:
-        click('Preuzmi uspomene')
+        click('Preuzmi sve (ZIP)')
     with zipfile.ZipFile(result.value.path()) as archive:
         assert archive.namelist()==['uspomena-1.jpg','uspomena-2.webm','uspomena-3.mp4']
         assert archive.testzip() is None
     multipart=True
-    click('Preuzmi uspomene')
+    click('Preuzmi sve (ZIP)')
     expect(page.get_by_role('button',name='ZIP 3 / 3')).to_be_visible()
     fits()
     multipart=False
-    click('Upravljaj uspomenama')
     expect(page.locator('.gallery-grid article')).to_have_count(3)
     fits()
     page.get_by_role('button',name='Videozapisi',exact=True).click()
@@ -152,9 +156,10 @@ with sync_playwright() as p:
     expect(page.locator('.gallery-grid article')).to_have_count(0)
     assert len(media)==2
     event['available']=False
+    click('Pregled')
     click('Osvježi ↻')
     expect(page.get_by_text('Galerija je istekla',exact=False)).to_be_visible()
-    expect(page.get_by_role('button',name='Preuzmi uspomene')).to_have_count(0)
+    expect(page.get_by_role('button',name='Preuzmi sve (ZIP)')).to_have_count(0)
     click('Odjava')
     expect(page.locator('[name=email]')).to_be_visible()
     print('PASS account flow, ZIP (all/selected), gallery filters, hide/show, original download, deletion and logout')

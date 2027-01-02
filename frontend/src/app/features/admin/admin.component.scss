@@ -356,3 +356,34 @@
   border-radius: 12px;
   margin-bottom: 12px;
 }
+
+.request-label {
+  font-size: 12px;
+  padding: 7px 10px;
+  background: #f3e8cf;
+  color: #765a28;
+  border-radius: 10px;
+}
+.event-expiry {
+  display: block;
+  color: #697c6f;
+  font-size: 11px;
+  margin-top: 3px;
+  white-space: nowrap;
+}
+.zip-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 14px 0;
+}
+.zip-parts button,
+.back-button {
+  border: 1px solid #d5dacd;
+  border-radius: 10px;
+  background: #fffefa;
+  padding: 9px 14px;
+  color: #194b3d;
+  cursor: pointer;
+}

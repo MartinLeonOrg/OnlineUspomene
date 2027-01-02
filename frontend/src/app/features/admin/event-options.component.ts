@@ -112,7 +112,7 @@ export class EventOptionsComponent {
   readonly groups: { name: string; keys: Flag[] }[] = [
     { name: 'Što gosti mogu raditi?', keys: ['photos', 'video', 'gallery', 'book'] },
     { name: 'Snimanje', keys: ['camera', 'continuous', 'burst', 'gestures', 'booth', 'tasks'] },
-    { name: 'U galeriji', keys: ['hearts', 'filter', 'refresh', 'zip', 'slideshow'] },
+    { name: 'U galeriji', keys: ['hearts', 'filter', 'refresh', 'slideshow'] },
   ];
   readonly suggestions = [
     'Fotografiraj mladence',
@@ -124,7 +124,7 @@ export class EventOptionsComponent {
   ];
   draft = '';
   visible(k: Flag) {
-    if (['hearts', 'filter', 'refresh', 'zip', 'slideshow'].includes(k)) return this.o.gallery;
+    if (['hearts', 'filter', 'refresh', 'slideshow'].includes(k)) return this.o.gallery;
     if (k === 'camera') return this.o.photos || this.o.video;
     if (k === 'tasks') return this.o.photos;
     if (k === 'gestures') return this.o.camera && (this.o.photos || this.o.video);

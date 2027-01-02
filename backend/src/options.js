@@ -24,6 +24,8 @@ export function options(body = {}) {
     if (body[key] !== undefined && typeof body[key] !== 'boolean') return null;
     result[key] = body[key] ?? defaults[key];
   }
+  // Legacy guest ZIP flags are ignored, including existing event settings.
+  result.zip = false;
   if (!result.photos && !result.video && !result.gallery && !result.book) return null;
   for (const [key, max] of Object.entries({ welcome: 320, cover: 1024, color: 7, font: 16 })) {
     const value = body[key] ?? '';
@@ -53,7 +55,13 @@ export function options(body = {}) {
   return result;
 }
 
-export async function interaction(request, env, slug, action, id, json, cors) {
+export async function interaction(request, env, slug, action, id, json) {
+  if (action === 'original')
+    return json(
+      request,
+      { error: 'Preuzimanje originala dostupno je organizatoru i administratoru.' },
+      403
+    );
   const db = env.online_uspomene_db;
   const event = await db
     .prepare(
@@ -76,8 +84,7 @@ export async function interaction(request, env, slug, action, id, json, cors) {
       return json(request, rows.results);
     }
   } else {
-    if (!o.gallery || !id || !(action === 'heart' ? o.hearts : o.zip))
-      return fail('Opcija nije dostupna.');
+    if (!o.gallery || !id || action !== 'heart' || !o.hearts) return fail('Opcija nije dostupna.');
     const photo = await db
       .prepare(
         "SELECT id,r2_key,content_type FROM photos WHERE event_id=? AND id=? AND status!='rejected' AND upload_state='ready' AND content_type LIKE 'image/%'"
@@ -85,20 +92,8 @@ export async function interaction(request, env, slug, action, id, json, cors) {
       .bind(event.id, id)
       .first();
     if (!photo) return fail('Fotografija nije dostupna.', 404);
-    if (action === 'original' && request.method === 'GET') {
-      const object = await env.PHOTOS.get(photo.r2_key);
-      if (!object) return fail('Fotografija nije dostupna.', 404);
-      return new Response(object.body, {
-        headers: {
-          ...cors(request),
-          'Cache-Control': 'no-store',
-          'Content-Type': 'application/octet-stream',
-          'X-Content-Type-Options': 'nosniff',
-        },
-      });
-    }
   }
-  if (request.method !== 'POST' || action === 'original') return fail('Metoda nije podržana.', 405);
+  if (request.method !== 'POST') return fail('Metoda nije podržana.', 405);
   if (Number(request.headers.get('Content-Length') || Infinity) > 4096)
     return fail('Prevelik zahtjev.', 413);
   const data = await request.json().catch(() => null);

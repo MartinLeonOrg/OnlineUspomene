@@ -3,7 +3,7 @@
     <thead>
       <tr>
         <th>Naziv</th>
-        <th>Slug</th>
+
         <th>Datum</th>
         <th>Status</th>
         <th>Uspomene</th>
@@ -24,29 +24,38 @@
           </td>
 
           <td>
-            <code>{{ event.slug }}</code>
+            {{ event.eventDate || '—' }}
+            @if (event.expiresAt) {
+              <small class="event-expiry">Rok: {{ event.expiresAt.slice(0, 10) }}</small>
+            }
           </td>
-
-          <td>{{ event.eventDate || '—' }}</td>
 
           <td>
             <button
-              [class]="'status ' + (event.isActive ? 'active' : 'draft')"
+              [class]="
+                'status ' + (event.isActive && event.available !== false ? 'active' : 'draft')
+              "
               (click)="onToggleActive(event)"
               title="Klikni za promjenu statusa"
             >
-              {{ event.isActive ? 'Aktivan' : 'Neaktivan' }}
+              {{
+                !event.isActive ? 'Neaktivan' : event.available === false ? 'Istekao' : 'Aktivan'
+              }}
             </button>
           </td>
 
-          <td>{{ event.totalPhotos }}</td>
+          <td>
+            <button class="more-button edit" (click)="gallery.emit(event)">
+              Uspomene · {{ event.totalPhotos }}
+            </button>
+          </td>
 
           <td>{{ event.guestCount }}</td>
 
           <td>
             <button class="qr-mini" (click)="onQR(event)">
               <span>⌗</span>
-              Otvori
+              Pozivnice
             </button>
           </td>
 

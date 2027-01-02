@@ -881,20 +881,7 @@
             @if (o.slideshow && groups.length) {
               <button (click)="startShow(viewer)">▶ Pokreni projekciju</button>
             }
-            @if (o.zip) {
-              @for (group of groups; track $index) {
-                <button [disabled]="zipProgress > 0" (click)="download(group)">
-                  ZIP · {{ group.length }} fotografija
-                  @if (groups.length > 1) {
-                    · dio {{ $index + 1 }}
-                  }
-                </button>
-              }
-            }
           </div>
-          @if (zipProgress) {
-            <p role="status">Pripremam fotografiju {{ zipProgress }}…</p>
-          }
           @if (feedback) {
             <p role="alert">{{ feedback }}</p>
           }
@@ -1050,9 +1037,6 @@
               @if (lightbox.message) {
                 <p>{{ lightbox.message }}</p>
               }
-              <a [href]="lightbox.url" target="_blank" rel="noopener noreferrer"
-                >Otvori original ↗</a
-              >
             </div>
           }
         </dialog>

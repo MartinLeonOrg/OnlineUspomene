@@ -115,129 +115,163 @@
         </fieldset>
       </form>
     } @else if (event) {
-      <div class="overview">
-        <div class="summary">
-          <div class="banner">
-            @if (event.options?.cover) {
-              <img
-                alt=""
-                referrerpolicy="no-referrer"
-                [src]="event.options?.cover"
-                (error)="$any($event.target).hidden = true"
-              />
-            }
-            <div>
-              <small>Vaš događaj</small>
-              <h1>{{ event.name }}</h1>
-              <span>
-                @if (event.eventDate) {
-                  {{ event.eventDate | date: 'dd.MM.yyyy.' }} ·
-                }
-                {{
-                  !event.isActive ? 'Isključen' : active ? 'Aktivan' : 'Galerija je istekla'
-                }}</span
-              >
-            </div>
-            <button (click)="edit()" [disabled]="busy">Uredi događaj</button>
-          </div>
-          <section class="details">
-            <div class="line">
-              <small>Pregled događaja</small
-              ><button class="refresh" [disabled]="busy" (click)="ngOnInit()">Osvježi ↻</button>
-            </div>
-            <div class="numbers">
-              <div>
-                <b>{{ totalMedia }}</b>Uspomene
-              </div>
-              <div>
-                <b>{{ event.guestCount }}</b>Na popisu gostiju
-              </div>
-            </div>
-            <div class="line">
-              <strong>Zauzeti prostor</strong>
-              <span>
-                @if (event.usedBytes !== undefined) {
-                  @if (event.unknownSize) {
-                    najmanje
-                  }
-                  {{ size(event.usedBytes) }} od
-                }
-                {{ size(event.storageLimitBytes || 0) }}</span
-              >
-            </div>
-            @if (event.unknownSize) {
-              <p>Za dio datoteka veličina nije poznata.</p>
-            }
-            <div class="line">
-              <strong>{{
-                event.isActive && !active ? 'Galerija istekla' : 'Dostupnost galerije'
-              }}</strong>
-              <span>
-                @if (event.expiresAt) {
-                  {{ event.expiresAt | date: 'dd.MM.yyyy. HH:mm' }}
-                } @else {
-                  {{ event.retentionDays ? event.retentionDays + ' dana' : 'Bez roka' }}
-                }
-              </span>
-            </div>
-            @if (active) {
-              <button class="primary" [disabled]="busy" (click)="openGallery()">
-                Upravljaj uspomenama →
-              </button>
-              <button [disabled]="busy || !totalMedia" (click)="archive()">
-                {{
-                  (archiveMode === 'all' && progress) ||
-                    (archiveMode === 'all' && groups.length > 1
-                      ? 'Osvježi ZIP popis'
-                      : 'Preuzmi uspomene ↓')
-                }}
-              </button>
-              @if (archiveMode === 'all' && groups.length > 1) {
-                <p>Preuzmi svaki dio zasebno. Svaki ZIP možeš otvoriti samostalno.</p>
-                <div class="volumes">
-                  @for (group of groups; track $index) {
-                    <button [disabled]="busy" (click)="archive($index)">
-                      ZIP {{ $index + 1 }} / {{ groups.length }}
-                    </button>
-                  }
-                </div>
-              } @else {
-                <p>
-                  {{
-                    totalMedia
-                      ? 'Sve uspomene, uključujući skrivene, u ZIP formatu.'
-                      : 'Preuzimanje će biti dostupno nakon prve uspomene.'
-                  }}
-                </p>
+      @if (active) {
+        <nav class="owner-nav" aria-label="Upravljanje događajem">
+          <button
+            [class.current]="!galleryOpen && !qrOpen"
+            [disabled]="busy"
+            (click)="galleryOpen = false; qrOpen = false"
+          >
+            Pregled
+          </button>
+          <button [class.current]="galleryOpen" [disabled]="busy" (click)="openGallery()">
+            Uspomene · {{ totalMedia }}
+          </button>
+          <button [class.current]="qrOpen" [disabled]="busy" (click)="openQr()">
+            QR i pozivnice
+          </button>
+        </nav>
+      } @else {
+        <p>
+          Galerija za goste je zatvorena. Administrator može produljiti ili ponovno aktivirati
+          događaj.
+        </p>
+      }
+      @if (!active || (!galleryOpen && !qrOpen)) {
+        <div class="overview">
+          <div class="summary">
+            <div class="banner">
+              @if (event.options?.cover) {
+                <img
+                  alt=""
+                  referrerpolicy="no-referrer"
+                  [src]="event.options?.cover"
+                  (error)="$any($event.target).hidden = true"
+                />
               }
-            } @else {
-              <p>Za ponovnu aktivaciju galerije javi se administratoru.</p>
-            }
-          </section>
+              <div>
+                <small>Vaš događaj</small>
+                <h1>{{ event.name }}</h1>
+                <span>
+                  @if (event.eventDate) {
+                    {{ event.eventDate | date: 'dd.MM.yyyy.' }} ·
+                  }
+                  {{
+                    !event.isActive ? 'Isključen' : active ? 'Aktivan' : 'Galerija je istekla'
+                  }}</span
+                >
+              </div>
+              <button (click)="edit()" [disabled]="busy">Uredi događaj</button>
+            </div>
+            <section class="details">
+              <div class="line">
+                <small>Pregled događaja</small
+                ><button class="refresh" [disabled]="busy" (click)="ngOnInit()">Osvježi ↻</button>
+              </div>
+              <div class="numbers">
+                <div>
+                  <b>{{ totalMedia }}</b>Uspomene
+                </div>
+                <div>
+                  <b>{{ event.guestCount }}</b>Na popisu gostiju
+                </div>
+              </div>
+              <div class="line">
+                <strong>Zauzeti prostor</strong>
+                <span>
+                  @if (event.usedBytes !== undefined) {
+                    @if (event.unknownSize) {
+                      najmanje
+                    }
+                    {{ size(event.usedBytes) }} od
+                  }
+                  {{ size(event.storageLimitBytes || 0) }}</span
+                >
+              </div>
+              @if (event.unknownSize) {
+                <p>Za dio datoteka veličina nije poznata.</p>
+              }
+              <div class="line">
+                <strong>{{
+                  event.isActive && !active ? 'Galerija istekla' : 'Dostupnost galerije'
+                }}</strong>
+                <span>
+                  @if (event.expiresAt) {
+                    {{ event.expiresAt | date: 'dd.MM.yyyy. HH:mm' }}
+                  } @else {
+                    {{ event.retentionDays ? event.retentionDays + ' dana' : 'Bez roka' }}
+                  }
+                </span>
+              </div>
+              @if (event.expiresAt) {
+                @if (daysLeft === 0) {
+                  <p class="expiry-warning">
+                    Rok galerije je istekao. Uspomene nisu obrisane; zatražite produljenje.
+                  </p>
+                } @else if (daysLeft !== null && daysLeft <= 7) {
+                  <p class="expiry-warning">
+                    Preostalo {{ daysLeft }} {{ daysLeft === 1 ? 'dan' : 'dana' }} do isteka.
+                    Preuzmite uspomene ili zatražite produljenje.
+                  </p>
+                } @else {
+                  <p>Preostalo {{ daysLeft }} dana.</p>
+                }
+                @if (extensionDays) {
+                  <p class="extension-status">
+                    Zahtjev za +{{ extensionDays }} dana čeka administratora.
+                  </p>
+                } @else {
+                  <div class="extension-row">
+                    <select
+                      aria-label="Dodatni dani"
+                      [(ngModel)]="extensionChoice"
+                      [disabled]="busy"
+                    >
+                      <option [ngValue]="30">+30 dana</option>
+                      <option [ngValue]="60">+60 dana</option>
+                      <option [ngValue]="90">+90 dana</option>
+                    </select>
+                    <button [disabled]="busy" (click)="requestExtension()">
+                      Zatraži produljenje
+                    </button>
+                  </div>
+                }
+              }
+            </section>
+          </div>
         </div>
-        <section class="invite">
-          <small>Pozovite goste</small>
-          @if (active) {
+      }
+      @if (qrOpen && active && event) {
+        <section class="invite qr-panel">
+          <div class="qr-picture">
             @if (qr) {
-              <img [src]="qr" alt="QR kod za goste" /><a [href]="qr" download="ReMoment-QR.png"
-                >Preuzmi QR kod ↓</a
-              >
+              <img [src]="qr" alt="QR kod za goste" />
             }
+          </div>
+          <div class="qr-controls">
+            <small>QR i pozivnice</small>
+            <h2>{{ event.name }} · pozovite goste</h2>
+            <app-qr-print [name]="event.name" [date]="event.eventDate" [link]="link" />
+            <div class="actions">
+              @if (qr) {
+                <a [href]="qr" download="ReMoment-QR.png">Preuzmi QR (PNG)</a>
+              }
+              <button (click)="copy()" [disabled]="busy">Kopiraj poveznicu</button>
+            </div>
             <a [href]="link" target="_blank" rel="noopener">Otvori stranicu za goste ↗</a>
-            <button (click)="copy()" [disabled]="busy">Kopiraj poveznicu</button>
-          } @else {
-            <p>Stranica za goste trenutno je zatvorena.</p>
-          }
+          </div>
         </section>
-      </div>
+      }
       @if (galleryOpen && active) {
         <section class="gallery" id="owner-gallery">
           <div class="gallery-heading">
             <div>
               <small>Galerija događaja</small>
-              <h2>Vaše uspomene</h2>
+              <h2>{{ event.name }} · uspomene</h2>
             </div>
-            <button [disabled]="busy" (click)="galleryOpen = false">Zatvori</button>
+            <button class="primary" [disabled]="busy || !totalMedia" (click)="archive()">
+              {{ archiveMode === 'all' && progress ? progress : 'Preuzmi sve (ZIP) ↓' }}
+            </button>
           </div>
           <div class="gallery-filters">
             @for (filter of filters; track filter.kind) {
@@ -266,12 +300,14 @@
               </button>
             }
           </div>
-          @if (archiveMode === 'selected' && (progress || groups.length > 1)) {
+          @if (progress || groups.length > 1) {
             @if (progress) {
               <p role="status">{{ progress }}</p>
             }
             @if (groups.length > 1) {
-              <p>Odabrane uspomene podijeljene su u {{ groups.length }} ZIP datoteke.</p>
+              <p>
+                Uspomene su podijeljene u {{ groups.length }} ZIP datoteke radi lakšeg preuzimanja.
+              </p>
               <div class="volumes">
                 @for (group of groups; track $index) {
                   <button [disabled]="busy" (click)="archive($index)">
@@ -351,20 +387,26 @@
         <small>Moj račun</small>
         <h1>Čekate odobrenje</h1>
         <p>
-          Vaš je račun spreman. Nakon što administrator odobri kreiranje događaja, ovdje ćete moći
-          izraditi svoj događaj.
+          Račun je registriran. Nakon dogovorene uplate administrator ručno odobrava kreiranje
+          događaja.
         </p>
         <button class="primary" [disabled]="busy" (click)="ngOnInit()">Provjeri status</button>
       </section>
     } @else {
       <section class="empty">
         <small>Prvi korak</small>
-        <h1>Kreirajte svoj događaj</h1>
-        <p>
-          Odaberite što gosti mogu raditi, uredite izgled galerije i preuzmite QR kod za pozivnice.
-        </p>
+        <h1>Vaš događaj je odobren</h1>
+        <p>Možete ga izraditi sami ili zatražiti da vam ga administrator pripremi.</p>
         <p>Jedan događaj · {{ packageGb }} GB · {{ packageDays }} dana</p>
-        <button class="primary" (click)="edit()" [disabled]="busy">+ Novi događaj</button>
+        <div class="setup-actions">
+          <button class="primary" (click)="edit()" [disabled]="busy">Kreiraj samostalno</button>
+          @if (helpRequested) {
+            <p class="extension-status">Zahtjev za pomoć je poslan.</p>
+            <button (click)="requestHelp(true)" [disabled]="busy">Povuci zahtjev</button>
+          } @else {
+            <button (click)="requestHelp()" [disabled]="busy">Želim pomoć pri izradi</button>
+          }
+        </div>
       </section>
     }
     @if (notice && !galleryOpen) {
